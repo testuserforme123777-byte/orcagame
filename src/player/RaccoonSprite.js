@@ -14,6 +14,59 @@ const FRAMES = [
  {x:100.5,y:118.25,w:53.75,h:50.75},
  {x:179.25,y:122.25,w:66.25,h:42.75}
 ];
+// Build clean per-pose canvases once. The supplied sheet contains detached
+// colored pixels/splash fragments around some poses; retain only the connected
+// opaque silhouette for each character crop so those fragments cannot render.
+const CLEAN_FRAMES = new Map();
+function getCleanFrame(index, frame, sx, sy) {
+  if (CLEAN_FRAMES.has(index)) return CLEAN_FRAMES.get(index);
+  try {
+    const canvas = typeof document !== 'undefined' ? document.createElement('canvas')
+      : typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(Math.ceil(frame.w), Math.ceil(frame.h))
+      : null;
+    if (!canvas) return null;
+    canvas.width = Math.ceil(frame.w);
+    canvas.height = Math.ceil(frame.h);
+    const clean = canvas.getContext('2d', { willReadFrequently: true });
+    if (!clean) return null;
+    clean.drawImage(sheet, sx, sy, frame.w, frame.h, 0, 0, canvas.width, canvas.height);
+    const image = clean.getImageData(0, 0, canvas.width, canvas.height);
+    const { data, width, height } = image;
+    const visited = new Uint8Array(width * height);
+    let largest = [];
+    // Eight-way connectivity keeps diagonally touching pixel-art outlines intact.
+    for (let start = 0; start < width * height; start++) {
+      if (visited[start] || data[start * 4 + 3] < 16) continue;
+      const component = [start];
+      visited[start] = 1;
+      for (let cursor = 0; cursor < component.length; cursor++) {
+        const p = component[cursor], px = p % width, py = (p / width) | 0;
+        for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+          if (!ox && !oy) continue;
+          const nx = px + ox, ny = py + oy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const n = ny * width + nx;
+          if (!visited[n] && data[n * 4 + 3] >= 16) {
+            visited[n] = 1;
+            component.push(n);
+          }
+        }
+      }
+      if (component.length > largest.length) largest = component;
+    }
+    const keep = new Uint8Array(width * height);
+    for (const p of largest) keep[p] = 1;
+    for (let p = 0; p < width * height; p++) {
+      if (!keep[p]) data[p * 4 + 3] = 0;
+    }
+    clean.putImageData(image, 0, 0);
+    CLEAN_FRAMES.set(index, canvas);
+    return canvas;
+  } catch {
+    // If pixel access is unavailable, still render the original crop.
+    return null;
+  }
+}
 export function drawRaccoonSprite(ctx,x,y,width,height,pose,facing=1,time=0,shielded=false,palette=null) {
   // Expose the selected palette on the canvas context even while the sprite
   // image is still loading (and in non-browser render/test environments).
@@ -38,7 +91,9 @@ export function drawRaccoonSprite(ctx,x,y,width,height,pose,facing=1,time=0,shie
   ctx.scale(facing<0?-1:1,1);
   ctx.rotate(pose?.rotation??0);
   ctx.scale(pose?.scale??1,pose?.scale??1);
-  ctx.drawImage(sheet,sx,sy,frame.w,frame.h,-dw/2,-dh/2,dw,dh);
+  const cleanFrame = getCleanFrame(index, frame, sx, sy);
+  if (cleanFrame) ctx.drawImage(cleanFrame,0,0,cleanFrame.width,cleanFrame.height,-dw/2,-dh/2,dw,dh);
+  else ctx.drawImage(sheet,sx,sy,frame.w,frame.h,-dw/2,-dh/2,dw,dh);
   if(shielded){ctx.strokeStyle='rgba(125,231,255,.82)';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(0,0,width*.53,height*.64,0,0,Math.PI*2);ctx.stroke();}
   ctx.restore();
   return true;
