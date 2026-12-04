@@ -35,10 +35,10 @@ export const PUZZLE_LEVELS = Object.freeze({
       device('gate-bud', 'activate', 3900, 375, 'Final coral bud')
     ],
     currents: [
-      { x: 680, y: 245, w: 760, h: 180, vx: 82, vy: -18, when: { deviceId: 'outer-bud', value: true } },
-      { x: 1540, y: 250, w: 520, h: 190, vx: 62, vy: 24, when: { deviceId: 'shell-organism', value: true } },
-      { x: 2170, y: 245, w: 770, h: 190, vx: 88, vy: -18, when: { deviceId: 'nursery-bud', value: true } },
-      { x: 3070, y: 250, w: 760, h: 190, vx: 66, vy: 24, when: { deviceId: 'reef-anemone', value: true } }
+      { x: 680, y: 245, w: 760, h: 180, vx: 82, vy: -18, surfMultiplier: 1.28, when: { deviceId: 'outer-bud', value: true } },
+      { x: 1540, y: 250, w: 520, h: 190, vx: 62, vy: 24, surfMultiplier: 1.28, when: { deviceId: 'shell-organism', value: true } },
+      { x: 2170, y: 245, w: 770, h: 190, vx: 88, vy: -18, surfMultiplier: 1.28, when: { deviceId: 'nursery-bud', value: true } },
+      { x: 3070, y: 250, w: 760, h: 190, vx: 66, vy: 24, surfMultiplier: 1.28, when: { deviceId: 'reef-anemone', value: true } }
     ],
     required: all('outer-bud', 'bubble-vent', 'shell-organism', 'nursery-bud', 'reef-anemone', 'gate-bud')
   },
@@ -70,7 +70,7 @@ export const PUZZLE_LEVELS = Object.freeze({
       route: [{ x: 700, y: 390 }, { x: 2100, y: 255 }, { x: 3070, y: 430 }, { x: 3300, y: 390 }, { x: 4100, y: 270 }],
       routeDevices: ['blue-anemone', 'crosscurrent-anemone', 'shell-plate', 'hollow-anemone', 'garden-lantern']
     }],
-    currents: [{ x: 3140, y: 330, w: 330, h: 140, vx: 170, vy: -90, when: { deviceId: 'shell-plate', value: true } }],
+    currents: [{ x: 3140, y: 330, w: 330, h: 140, vx: 170, vy: -90, surfMultiplier: 1.24, when: { deviceId: 'shell-plate', value: true } }],
     required: [
       ...all('blue-anemone', 'crosscurrent-anemone', 'hollow-anemone', 'garden-lantern'),
       { deviceId: 'garden-shell-weight', value: 2 },
@@ -100,20 +100,42 @@ export const PUZZLE_LEVELS = Object.freeze({
         blockedHint: 'Use sonar to reveal and awaken the hidden echo shell first.'
       })
     ],
-    currents: [{ x: 2420, y: 300, w: 800, h: 170, vx: 105, vy: -12, when: { deviceId: 'glow-heart', value: true } }],
+    currents: [{ x: 2420, y: 300, w: 800, h: 170, vx: 105, vy: -12, surfMultiplier: 1.3, when: { deviceId: 'glow-heart', value: true } }],
     required: all('tide-heart', 'glow-heart', 'deep-echo-shell', 'root-heart'),
     bossWeakness: { label: 'Coral Warden core', windowMs: 2200 }
   },
   4: {
     id: 'forgotten-entrance', title: 'Align the Guardian Mirrors',
     devices: [
-      device('forecourt-mirror', 'rotate', 760, 340, 'Forecourt statue', { target: 1 }),
+      device('forecourt-mirror', 'rotate', 760, 340, 'Forecourt statue', {
+        target: 1,
+        requiresDevices: [{ deviceId: 'forecourt-magnetic-cradle', value: true }],
+        blockedHint: 'Use the magnetic coil to seat the iron relic in the forecourt cradle first.'
+      }),
       device('gallery-mirror', 'rotate', 2180, 340, 'Gallery mirror', { target: 3 }),
       device('court-mirror', 'rotate', 3630, 340, 'Guardian statue', { target: 2 }),
+      device('forecourt-magnet', 'polarity', 1100, 230, 'Switch the forecourt magnetic coil', {
+        initial: 0, optionalOnRestore: true
+      }),
+      device('forecourt-iron-relic', 'move', 2050, 420, 'Guide the iron relic to the cradle', {
+        positions: 2, target: 1, pushable: true, magnetic: true, optionalOnRestore: true,
+        w: 52, h: 38,
+        bounds: { minX: 1500, maxX: 2100, minY: 380, maxY: 445 },
+        stops: [{ x: 2050, y: 420 }, { x: 1650, y: 420 }]
+      }),
+      device('forecourt-magnetic-cradle', 'plate', 1650, 420, 'Forecourt iron cradle', {
+        w: 132, h: 68, linkedObject: 'forecourt-iron-relic',
+        optionalOnRestore: true
+      }),
       device('forecourt-prism', 'receiver', 1450, 340, 'Forecourt prism', { external: true }),
       device('gallery-prism', 'receiver', 2870, 340, 'Gallery prism', { external: true }),
       device('guardian-prism', 'receiver', 4320, 340, 'Guardian prism', { external: true })
     ],
+    magneticFields: [{
+      id: 'forecourt-relic-field', controllerDeviceId: 'forecourt-magnet',
+      x: 1650, y: 420, radius: 700, strength: 220,
+      objectIds: ['forecourt-iron-relic']
+    }],
     lightNetwork: {
       maxBounces: 2,
       sources: [
@@ -133,6 +155,9 @@ export const PUZZLE_LEVELS = Object.freeze({
       ]
     },
     required: [
+      { deviceId: 'forecourt-magnet', value: 1 },
+      { deviceId: 'forecourt-iron-relic', value: 1 },
+      { deviceId: 'forecourt-magnetic-cradle', value: true },
       { deviceId: 'forecourt-mirror', value: 1 },
       { deviceId: 'gallery-mirror', value: 3 },
       { deviceId: 'court-mirror', value: 2 },
@@ -146,10 +171,31 @@ export const PUZZLE_LEVELS = Object.freeze({
     devices: [
       device('reservoir-gate', 'toggle', 720, 340, 'Lower reservoir sluice'),
       device('west-current-gate', 'toggle', 1900, 340, 'West current valve'),
-      device('east-waterwheel-gate', 'toggle', 3050, 340, 'East waterwheel sluice'),
+      device('east-waterwheel-gate', 'toggle', 3050, 340, 'East waterwheel sluice', {
+        requiresDevices: [{ deviceId: 'archive-magnetic-cradle', value: true }],
+        blockedHint: 'Use the magnetic repeller to carry the iron relic into its cradle before opening the waterwheel sluice.'
+      }),
       device('archive-weight', 'move', 3860, 350, 'Push the stone weight into the east current', { positions: 3, target: 2, pushable: true, w: 48, h: 38, bounds: { minX: 3800, maxX: 4280, minY: 300, maxY: 420 }, stops: [{ x: 3860, y: 350 }, { x: 4050, y: 350 }, { x: 4250, y: 350 }] }),
-      device('archive-cradle', 'plate', 4250, 350, 'Archive pressure cradle', { w: 90, h: 42, linkedObject: 'archive-weight' })
+      device('archive-cradle', 'plate', 4250, 350, 'Archive pressure cradle', { w: 90, h: 42, linkedObject: 'archive-weight' }),
+      device('archive-polarity-control', 'polarity', 3250, 220, 'Switch the archive magnetic polarity', {
+        initial: 0, optionalOnRestore: true
+      }),
+      device('archive-iron-relic', 'move', 3000, 350, 'Guide the iron relic against the current', {
+        positions: 2, target: 1, pushable: true, magnetic: true, optionalOnRestore: true,
+        w: 52, h: 38,
+        bounds: { minX: 2600, maxX: 3060, minY: 305, maxY: 420 },
+        stops: [{ x: 3000, y: 350 }, { x: 2600, y: 350 }]
+      }),
+      device('archive-magnetic-cradle', 'plate', 2600, 350, 'Archive magnetic cradle', {
+        w: 126, h: 66, linkedObject: 'archive-iron-relic', optionalOnRestore: true
+      })
     ],
+    magneticFields: [{
+      id: 'archive-relic-field', controllerDeviceId: 'archive-polarity-control',
+      x: 3150, y: 350, radius: 760, strength: 210,
+      objectIds: ['archive-iron-relic'],
+      when: { deviceId: 'west-current-gate', value: true }
+    }],
     currents: [
       { x: 1050, y: 285, w: 760, h: 170, vx: 115, vy: 0, when: { deviceId: 'reservoir-gate', value: true } },
       { x: 1950, y: 285, w: 760, h: 170, vx: -130, vy: 0, when: { deviceId: 'west-current-gate', value: true } },
@@ -159,6 +205,9 @@ export const PUZZLE_LEVELS = Object.freeze({
     required: [
       { deviceId: 'reservoir-gate', value: true },
       { deviceId: 'west-current-gate', value: true },
+      { deviceId: 'archive-polarity-control', value: 2 },
+      { deviceId: 'archive-iron-relic', value: 1 },
+      { deviceId: 'archive-magnetic-cradle', value: true },
       { deviceId: 'east-waterwheel-gate', value: true },
       { deviceId: 'archive-weight', value: 2 },
       { deviceId: 'archive-cradle', value: true }
@@ -169,10 +218,48 @@ export const PUZZLE_LEVELS = Object.freeze({
     devices: [
       device('weight-gallery', 'move', 850, 345, 'Set the sanctuary weight', { positions: 2, target: 1, pushable: true, w: 52, h: 42, bounds: { minX: 800, maxX: 1150, minY: 300, maxY: 420 }, stops: [{ x: 850, y: 345 }, { x: 1150, y: 345 }] }),
       device('colossus-pressure-plate', 'plate', 1150, 345, 'Colossus pressure plate', { w: 96, h: 44, linkedObject: 'weight-gallery' }),
-      device('observatory-mirror', 'rotate', 2300, 330, 'Focus the observatory mirror', { target: 2 }),
+      device('observatory-mirror', 'rotate', 2300, 330, 'Focus the observatory mirror', {
+        target: 2,
+        requiresDevices: [{ deviceId: 'colossus-core-cradle-east', value: true }],
+        blockedHint: 'Use attraction and repulsion to move the magnetic core through both sanctuary cradles first.'
+      }),
       device('colossus-prism', 'receiver', 2800, 330, 'Colossus prism', { external: true }),
       device('engine-valve-a', 'toggle', 3400, 340, 'Open the first pressure valve'),
-      device('engine-valve-b', 'toggle', 3900, 340, 'Open the second pressure valve')
+      device('engine-valve-b', 'toggle', 3900, 340, 'Open the second pressure valve'),
+      device('colossus-attractor', 'polarity', 1200, 230, 'Set the western coil to attract', {
+        initial: 0, optionalOnRestore: true
+      }),
+      device('colossus-repeller', 'polarity', 2850, 230, 'Set the eastern coil to repel', {
+        initial: 0, optionalOnRestore: true,
+        requiresDevices: [{ deviceId: 'colossus-core-cradle-west', value: true }],
+        blockedHint: 'Attract the magnetic core into the western cradle before activating the repeller.'
+      }),
+      device('colossus-magnetic-core', 'move', 2200, 350, 'Move the magnetic core between the cradles', {
+        positions: 3, target: 2, pushable: true, magnetic: true, optionalOnRestore: true,
+        w: 54, h: 42,
+        bounds: { minX: 1750, maxX: 2350, minY: 300, maxY: 420 },
+        stops: [{ x: 2200, y: 350 }, { x: 1800, y: 350 }, { x: 2350, y: 350 }]
+      }),
+      device('colossus-core-cradle-west', 'plate', 1800, 350, 'Western magnetic cradle', {
+        w: 112, h: 62, linkedObject: 'colossus-magnetic-core', optionalOnRestore: true
+      }),
+      device('colossus-core-cradle-east', 'plate', 2350, 350, 'Eastern magnetic cradle', {
+        w: 112, h: 62, linkedObject: 'colossus-magnetic-core', optionalOnRestore: true
+      })
+    ],
+    magneticFields: [
+      {
+        id: 'colossus-west-attractor', controllerDeviceId: 'colossus-attractor',
+        x: 1800, y: 350, radius: 650, strength: 200,
+        objectIds: ['colossus-magnetic-core'],
+        when: { deviceId: 'colossus-core-cradle-west', value: false }
+      },
+      {
+        id: 'colossus-east-repeller', controllerDeviceId: 'colossus-repeller',
+        x: 1450, y: 350, radius: 1200, strength: 230,
+        objectIds: ['colossus-magnetic-core'],
+        when: { deviceId: 'colossus-core-cradle-west', value: true }
+      }
     ],
     lightNetwork: {
       sources: [{ id: 'observatory-lantern', x: 1750, y: 205, direction: { x: 550, y: 125 }, maxDistance: 1800 }],
@@ -184,6 +271,11 @@ export const PUZZLE_LEVELS = Object.freeze({
       { x: 3720, y: 280, w: 500, h: 175, vx: 105, vy: 12, when: { deviceId: 'engine-valve-b', value: true } }
     ],
     required: [
+      { deviceId: 'colossus-attractor', value: 1 },
+      { deviceId: 'colossus-core-cradle-west', value: true },
+      { deviceId: 'colossus-repeller', value: 2 },
+      { deviceId: 'colossus-magnetic-core', value: 2 },
+      { deviceId: 'colossus-core-cradle-east', value: true },
       { deviceId: 'weight-gallery', value: 1 },
       { deviceId: 'colossus-pressure-plate', value: true },
       { deviceId: 'observatory-mirror', value: 2 },
@@ -199,12 +291,33 @@ export const PUZZLE_LEVELS = Object.freeze({
     devices: [
       device('mouth-beacon', 'activate', 760, 340, 'Mouth echo receiver', { hidden: true }),
       device('gallery-beacon', 'activate', 2220, 335, 'Resonance gallery receiver', { hidden: true }),
-      device('vault-beacon', 'activate', 3820, 330, 'Beacon vault receiver', { hidden: true })
+      device('vault-beacon', 'activate', 3820, 330, 'Beacon vault receiver', { hidden: true }),
+      device('resonant-crystal', 'move', 1700, 445, 'Move the resonant crystal into the relay notch', {
+        positions: 2, target: 1, pushable: true, resonant: true, optionalOnRestore: true, w: 48, h: 38,
+        bounds: { minX: 1700, maxX: 1900, minY: 420, maxY: 455 },
+        stops: [{ x: 1700, y: 445 }, { x: 1900, y: 445 }]
+      })
     ],
-    required: all('mouth-beacon', 'gallery-beacon', 'vault-beacon')
+    echoSurfaces: [
+      { id: 'cavern-stone-return', x: 900, y: 255, w: 90, h: 150, material: 'stone' },
+      { id: 'resonance-hollow-return', x: 1120, y: 250, w: 120, h: 160, material: 'hollow' },
+      { id: 'sound-absorbing-wall', x: 1940, y: 270, w: 70, h: 140, material: 'absorbing' }
+    ],
+    echoRelays: [{ id: 'gallery-crystal-relay', deviceId: 'resonant-crystal', receiverIds: ['gallery-beacon'], range: 760 }],
+    required: [
+      { deviceId: 'mouth-beacon', value: true },
+      { deviceId: 'gallery-beacon', value: true },
+      { deviceId: 'vault-beacon', value: true },
+      { deviceId: 'resonant-crystal', value: 1 }
+    ]
   },
   8: {
-    id: 'vent-labyrinth', title: 'Stabilize the Rift Gate',
+    id: 'vent-labyrinth', title: 'Stabilize the Rift Gate', sonarRange: 820,
+    echoSurfaces: [
+      { id: 'vent-maze-basalt', x: 1020, y: 250, w: 110, h: 160, material: 'absorbing' },
+      { id: 'vent-hollow-channel', x: 1540, y: 245, w: 140, h: 155, material: 'hollow' },
+      { id: 'regulator-stone-return', x: 2860, y: 255, w: 100, h: 145, material: 'stone' }
+    ],
     devices: [
       device('basalt-baffle-a', 'rotate', 780, 340, 'First basalt baffle', { target: 1 }),
       device('basalt-baffle-b', 'rotate', 2180, 340, 'Second basalt baffle', { target: 3 }),
@@ -224,18 +337,35 @@ export const PUZZLE_LEVELS = Object.freeze({
     ]
   },
   9: {
-    id: 'rift-below', title: 'Stabilize the Three Rift Anchors',
+    id: 'rift-below', title: 'Stabilize the Three Rift Anchors', sonarRange: 860,
     devices: [
       device('echo-anchor', 'activate', 900, 335, 'Echo anchor'),
-      device('current-anchor', 'activate', 2300, 335, 'Current anchor'),
-      device('light-anchor', 'activate', 3700, 335, 'Light anchor')
+      device('current-anchor', 'activate', 2300, 455, 'Current anchor', { hidden: true }),
+      device('light-anchor', 'activate', 3700, 335, 'Light anchor'),
+      device('rift-resonant-crystal', 'move', 1800, 335, 'Move the rift crystal below the sound wall', {
+        positions: 2, target: 1, pushable: true, resonant: true, optionalOnRestore: true, w: 48, h: 38,
+        bounds: { minX: 1800, maxX: 1920, minY: 335, maxY: 465 },
+        stops: [{ x: 1800, y: 335 }, { x: 1920, y: 455 }]
+      })
     ],
-    required: all('echo-anchor', 'current-anchor', 'light-anchor'),
+    echoSurfaces: [
+      { id: 'rift-solid-return', x: 1120, y: 250, w: 100, h: 150, material: 'stone' },
+      { id: 'rift-hollow-return', x: 1540, y: 250, w: 130, h: 155, material: 'hollow' },
+      { id: 'rift-sound-wall', x: 2040, y: 255, w: 80, h: 165, material: 'absorbing' }
+    ],
+    echoRelays: [{ id: 'rift-anchor-relay', deviceId: 'rift-resonant-crystal', receiverIds: ['current-anchor'], range: 860 }],
+    required: [
+      { deviceId: 'echo-anchor', value: true },
+      { deviceId: 'current-anchor', value: true },
+      { deviceId: 'light-anchor', value: true },
+      { deviceId: 'rift-resonant-crystal', value: 1 }
+    ],
     bossWeakness: { label: 'Abyss Emperor echo core', windowMs: 1500 }
   },
   10: {
     id: 'tangled-forest', title: 'Open the Three Root Gates',
     sequence: ['seedling-bud', 'side-root-switch'],
+    companions: [{ id: 'kelp-sprite', x: 420, y: 250, speed: 190, followDistance: 96, commandRadius: 118, recoverDistance: 1450, bounds: { minX: 280, maxX: 4550, minY: 190, maxY: 470 }, recovery: { x: 420, y: 250 }, tasks: [{ deviceId: 'heart-root-gate', range: 48 }] }],
     devices: [
       device('seedling-bud', 'activate', 540, 340, 'Wake the seedling bud'),
       device('kelp-fan', 'rotate', 1370, 330, 'Turn the kelp fan', {
@@ -266,6 +396,7 @@ export const PUZZLE_LEVELS = Object.freeze({
   11: {
     id: 'spore-gardens', title: 'Wake the Mooncap Bloom',
     sequence: ['amber-spore-bell', 'teal-spore-bell', 'violet-spore-bell'],
+    companions: [{ id: 'spore-sprite', x: 340, y: 245, speed: 200, followDistance: 102, commandRadius: 118, recoverDistance: 1500, bounds: { minX: 240, maxX: 4580, minY: 180, maxY: 470 }, recovery: { x: 340, y: 245 }, tasks: [{ deviceId: 'central-bloom', range: 48 }] }],
     devices: [
       device('amber-spore-bell', 'activate', 520, 340, 'Amber spore bell'),
       device('teal-spore-bell', 'activate', 1710, 330, 'Teal spore bell'),
@@ -322,7 +453,9 @@ export const PUZZLE_LEVELS = Object.freeze({
   12: {
     id: 'kelp-cathedral', title: 'Restore the Three Root Pillars',
     sequence: ['spore-pillar-a', 'spore-pillar-b', 'spore-pillar-c'],
+    companions: [{ id: 'cathedral-sprite', x: 320, y: 245, speed: 195, followDistance: 98, commandRadius: 118, recoverDistance: 1500, bounds: { minX: 240, maxX: 4580, minY: 180, maxY: 470 }, recovery: { x: 320, y: 245 }, tasks: [{ deviceId: 'root-current-switch', range: 48 }] }],
     devices: [
+      device('root-current-switch', 'activate', 3040, 330, 'Ask the kelp sprite to open the seed-stone current'),
       device('tide-valve', 'toggle', 470, 340, 'Open the tide pillar valve'),
       device('tide-deflector', 'rotate', 1010, 330, 'Align the tide deflector', {
         target: 1, requiresDevices: [{ deviceId: 'tide-valve', value: true }],
@@ -359,7 +492,8 @@ export const PUZZLE_LEVELS = Object.freeze({
       receivers: [{ id: 'tide-receiver', x: 1580, y: 330, radius: 28 }]
     },
     currents: [
-      { x: 620, y: 270, w: 1050, h: 190, vx: 115, vy: -8, when: { deviceId: 'tide-valve', value: true } }
+      { x: 620, y: 270, w: 1050, h: 190, vx: 115, vy: -8, when: { deviceId: 'tide-valve', value: true } },
+      { x: 3120, y: 290, w: 390, h: 125, vx: 68, vy: 0, when: { deviceId: 'root-current-switch', value: true } }
     ],
     required: [
       { deviceId: 'tide-valve', value: true },

@@ -17,6 +17,14 @@
 **World identity:** A living reef that responds to the orca. The player learns to read and influence biological systems. Palette and art should feel warm, colourful, welcoming, and increasingly ancient toward the heart of the reef.
 
 **Puzzle vocabulary:** responsive coral, shell organisms, glowing fish, anemone switches, living gates, simple water currents.
+**Combined mechanic set — existing mechanics plus proposed addition**
+
+- **Existing:** responsive coral buds and gates; shell organisms; anemone switches; glowing-fish schools; simple, conditionally activated current volumes; persistent puzzle-device states. The runtime already applies basic current forces to players and configured pushable puzzle objects.
+- **New addition — Current Surfing (implementation in progress):** an orca inside a surf-enabled current can catch its direction and gain a controllable speed bonus while swimming with the flow. Swimming across or against the flow remains possible, so a current guides rather than takes control away from the player. Flow lanes should carry readable visual streams and lead to shortcuts, higher routes or optional secrets.
+- **How they combine:** coral and anemone interactions open or redirect current lanes; the player rides the resulting flow to reach the next living mechanism. Glowfish routes may visually echo the flow, but creature movement must not be assumed to receive current forces until that support is implemented.
+- **Level rollout:** Level 1 teaches one gentle, wide current after the first coral bloom; Level 2 asks the player to choose and ride between anemone-controlled channels while guiding the school; Level 3 combines alternate current routes with the Tide Heart and a safe, telegraphed Coral Warden vulnerability opportunity.
+- **Required implementation changes:** extend current definitions with opt-in surfing parameters; expose the active current vector to each player; let OrcaPhysics apply a direction-aligned swim-speed bonus while preserving counter-steering; clear flow state immediately on leaving a field or changing levels; add current-stream rendering feedback and deterministic tests for entry, exit, aligned/opposed input, overlapping fields and co-op. Keep basic non-surf currents backward-compatible.
+
 
 ### Level 1 — The Living Reef
 **Role:** Introduce the idea that the reef is alive and that the player's actions can change its shape.
@@ -88,6 +96,15 @@
 **World identity:** An ancient submerged archive built around mechanical cause and effect. The player learns to manipulate physical objects and route light/water through interconnected chambers. The palette shifts to sandstone, bronze, and deep blue.
 
 **Puzzle vocabulary:** rotatable statues, movable stone blocks, mirrors/prisms, sluice gates, water channels, pressure plates, ancient glyphs.
+**Combined mechanic set — existing mechanics plus proposed addition**
+
+- **Existing:** rotatable guardian statues and mirrors; movable stone blocks and weights; reflected light-beam routes and receivers; sluice gates and water channels; pressure plates; ancient glyphs and mechanical traps.
+- **New addition — Magnetic Field Control (implementation in progress):** interact with an authored magnetic coil using the existing interaction control to cycle its polarity through off → attract → repel. Only explicitly marked magnetic pushable objects respond; ordinary stone weights and unrelated devices are unaffected. Each field is data-authored with a controller, centre, radius, strength, optional activation condition and an explicit target-object list.
+- **How they combine:** magnetic bronze/iron relics become movable puzzle pieces. Attraction draws a relic into the Level 4 forecourt cradle before the mirror route can be aligned. Repulsion pushes the Level 5 relic against the routed current into a second cradle, unlocking the waterwheel sluice. Level 6 chains attraction into a western cradle with repulsion from a second coil toward an eastern cradle before the observatory mirror unlocks. Existing stone weights remain governed by their current pushable rules.
+- **Level rollout:** Level 4 introduces attraction; Level 5 introduces repulsion alongside sluice/current routing; Level 6 requires both polarities in a two-stage transfer.
+- **Implemented runtime pieces:** three-state polarity devices, data-authored bounded magnetic fields, explicit magnetic-object whitelists, condition gating, magnetic coil/field/relic rendering, and save migration for newly added optional devices/objects/plates. Fields move only eligible pushable objects and reuse their authored bounds and pressure-plate identity.
+- **Remaining verification:** execute the full test, syntax-check and build suites; verify all three routes in a browser and tune movement speed/field radius. Do not describe the mechanic as shipped until those checks and co-op play verification are complete.
+
 
 ### Level 4 — Forgotten Entrance
 **Role:** Teach spatial manipulation and observation through a compact temple approach.
@@ -100,7 +117,7 @@
 - **Mirror Court:** A movable mirror redirects the beam around a broken section of the original path.
 - **Guardian Door:** Three beams converge on a central sun glyph, opening the door.
 
-**Puzzle chain:** inspect the sun glyph and etched beam path → move the fallen column → rotate the first statue toward the mirror court → slide/rotate the mirror to bridge the broken beam path → align the final two statues → activate all three beam receivers → entrance opens.
+**Puzzle chain:** use the forecourt coil's attract polarity to draw the marked iron relic into its linked cradle → the cradle unlocks the first statue → inspect the sun glyph and etched beam path → move the fallen column → rotate the first statue toward the mirror court → slide/rotate the mirror to bridge the broken beam path → align the final two statues → activate all three beam receivers → entrance opens.
 
 **Optional secret:** A glyph in the wrong-facing statue's shadow reveals a concealed wall niche with a collectible.
 
@@ -108,7 +125,7 @@
 
 **Recovery/readability:** All objects can be repositioned freely. Beam lines show the direction and receiver state. Statues snap to generous orientation increments.
 
-**Runtime dependencies:** Movable/rotatable puzzle objects, beam tracing/rendering, receivers, door conditions — **new systems required**.
+**Runtime dependencies:** Existing rotatable mirrors and traced light receivers, plus the magnetic polarity control, marked relic, bounded attraction field and linked cradle — **magnetic runtime implemented in progress; full verification pending**.
 
 ### Level 5 — Flooded Archives
 **Role:** Teach water-level/current routing across interconnected rooms. This is the recommended first full puzzle-system prototype.
@@ -122,7 +139,7 @@
 - **Lower Reservoir:** A third gate controls the water level in the weight passage. A return current lets the player recover a misplaced weight.
 - **Lift Chamber:** The wheel powers the lift only when the water route is correct and the weight sits in its cradle.
 
-**Puzzle chain:** inspect the hub and mural → open the reservoir gate to flood the weight passage → redirect the west current to carry the stone weight into the central channel → close the west gate and open the east sluice to power the waterwheel → guide the weight into the pressure cradle → the waterwheel and weight jointly activate the lift → exit opens.
+**Puzzle chain:** inspect the hub and mural → open the reservoir gate → open the west current valve → switch the magnetic coil to repel and carry the marked iron relic into its linked cradle against the west current → the cradle unlocks the east waterwheel sluice → redirect the stone weight through the routed water channels → guide the stone weight into its pressure cradle → the waterwheel and stone weight jointly activate the lift → exit opens.
 
 **Optional secret:** A dry archive alcove contains a hidden scroll/collectible, reachable by temporarily diverting the waterwheel current.
 
@@ -130,21 +147,22 @@
 
 **Recovery/readability:** The weight can always be returned by the reservoir's recovery current. Gate positions persist. The wheel visibly spins faster as correct flow is restored; the cradle glows when weighted.
 
-**Runtime dependencies:** Valves, current fields, movable objects, water-level/flow state, pressure cradle, multi-condition exit, save/restore of puzzle state — **new systems required**.
+**Runtime dependencies:** Existing sluices, currents, pushable stone weight and linked pressure cradle, extended with a conditional repelling field and marked iron relic; new magnetic devices are optional when restoring older saves. Full physics remains bounded to authored object ranges.
 
 ### Level 6 — Colossus Sanctuary
 **Role:** Combine spatial manipulation, pressure and light as the capstone of the Ruins world.
 
-**Objective:** Awaken the Colossus by balancing three sanctuary systems.
+**Objective:** Awaken the Colossus by restoring the sanctuary weight, transferring the magnetic core between two cradles, focusing the observatory beam and balancing both pressure valves.
 
 **Spatial composition:**
 - **Sanctuary Hub:** A dormant Colossus behind a sealed inner gate. Three distinct side chambers branch from the hub.
+- **Magnetic Gallery:** A marked iron core begins between two linked cradles. A western attractor draws it into the first cradle; once seated, an eastern repeller becomes available and pushes it into the far cradle.
 - **Weight Gallery:** Move two stone blocks onto matching pressure plates; one plate is visible, the other is hinted by a floor mosaic.
 - **Sunken Observatory:** Rotate mirrors and statues to focus a beam on the Colossus' eye.
 - **Flooded Engine:** Set sluice gates to balance water pressure across two pistons; the pistons raise the inner gate.
 - **Colossus Court:** The awakened Colossus is the boss. During its attack cycle, the player can activate one of the three restored systems to expose a weak point.
 
-**Puzzle chain:** complete Weight Gallery, Observatory and Flooded Engine in any order → three status lamps illuminate in the hub → inner gate rises → Colossus awakens → boss vulnerability cycles reference the three restored systems.
+**Puzzle chain:** set the sanctuary weight on its plate → attract the magnetic core into the western cradle → activate the eastern repeller and transfer the core to the second cradle → align the observatory mirror to light the Colossus prism → open both pressure valves → the status lamps illuminate and inner gate rises → Colossus awakens → the boss arena retains the existing sonar weak-point window.
 
 **Optional secret:** A hidden fourth pressure plate reveals a treasure vault, not required to awaken the Colossus.
 
@@ -152,7 +170,7 @@
 
 **Recovery/readability:** Blocks remain movable and never lock behind doors. Mirrors can be re-aimed. Water pressure returns to neutral if the player resets the two main valves.
 
-**Runtime dependencies:** Reuse all Level 4/5 puzzle systems, multi-branch state, boss vulnerability integration — **new systems required**.
+**Runtime dependencies:** Existing linked weights, reflected light and pressure currents, plus two conditional magnetic fields and polarity controls. The magnetic transfer is wired into the observatory gate condition; boss station-driven phases remain separate backlog work.
 
 ---
 
@@ -160,6 +178,14 @@
 **World identity:** An abyssal environment where visibility and information are the puzzle. The player learns to use sound/sonar, bioluminescent signals, and safe navigation through darkness. Use strong silhouettes, sparse points of light, and a sense of scale.
 
 **Puzzle vocabulary:** sonar pulses, echo receivers, resonant crystals, sound-blocking stone, light beacons, safe/unsafe current lanes.
+**Combined mechanic set — existing mechanics plus proposed addition**
+
+- **Existing:** radial sonar pulses; temporary reveals of hidden devices and geometry; echo receivers; movable resonant crystals; sound-blocking stone; light beacons; safe and unsafe current lanes.
+- **New addition — Advanced Echo Navigation (implementation in progress):** sonar communicates spatial material signatures, not just hidden-object proximity. Solid stone returns a sharp, short echo; hollow chambers return a longer resonant echo; sound-absorbing rock attenuates or blocks the pulse. Authored resonant crystals relay pulses around dead zones to linked receivers. Feedback uses pulse shape, timing, spatial trace and audio/text cues, never colour alone.
+- **How they combine:** the player first uses the familiar sonar reveal to locate a safe test surface, then compares echo signatures to identify hollow routes and acoustic dead zones. Moving a resonant crystal changes the pulse path to remote receivers; current lanes and light beacons orient the player after the route is mapped.
+- **Level rollout:** Level 7 teaches sharp versus resonant returns and one crystal relay in a safe, low-hazard cavern. Level 8 combines attenuating basalt, two relay placements and the existing repeating vent phase to map and route three vent channels. Level 9 chains multiple relays and receiver feedback to locate the Echo Anchor; the boss arena retains the existing sonar weak-point window until dedicated boss-station hooks exist.
+- **Implementation requirements:** data-authored acoustic surfaces and material signatures; bounded deterministic pulse propagation with occlusion/attenuation and predictable response timing; movable relay crystals with explicit receiver links; short-lived world-space echo traces; distinct audio and non-colour visual cues; tests for occlusion, relay placement, range, reveal expiry, save/restore and performance. Preserve the existing sonar reveal behaviour and unlimited/generous pulse availability.
+
 
 ### Level 7 — Echo Caverns
 **Role:** Introduce sonar as a way to reveal hidden geometry and communicate with the environment.
@@ -172,7 +198,7 @@
 - **Split Echo Chamber:** Sound-blocking stone creates a dead zone. Move a resonant crystal into a socket so the pulse reaches a remote receiver.
 - **Beacon Vault:** Three receivers must be activated from different positions; their echoes illuminate the exit route.
 
-**Puzzle chain:** pulse sonar in the Cavern Mouth → read the outline of the hidden passage → use the echo difference to find the hollow wall in the Resonance Gallery → move the resonant crystal to bridge the dead zone → activate three receivers → the beacons illuminate the exit corridor.
+**Puzzle chain:** pulse sonar at the safe Cavern Mouth surface → compare the sharp stone return with the longer hollow-chamber ring → follow the hollow return to the Resonance Gallery → move the resonant crystal into the marked relay socket to route a pulse around sound-blocking stone → use the three receiver responses to activate the beacons → the beacons illuminate the exit corridor.
 
 **Optional secret:** A hidden echo pattern points to a concealed collectible alcove. The pattern is environmental, not a text prompt.
 
@@ -180,7 +206,7 @@
 
 **Recovery/readability:** Sonar is unlimited or has a very generous recharge. Revealed geometry remains outlined briefly; receiver activation is persistent.
 
-**Runtime dependencies:** Sonar input/visualization, temporary reveal layers, echo/occlusion queries, resonant movable object, receiver state — **new systems required**.
+**Runtime dependencies:** Existing sonar input/reveal layer plus acoustic surface profiles, bounded echo traces, resonant relay state and linked receivers — **Zone 3 implementation in progress; full verification pending**.
 
 ### Level 8 — Vent Labyrinth
 **Role:** Combine sound/perception with current manipulation and object routing.
@@ -201,7 +227,7 @@
 
 **Recovery/readability:** Baffles can be repositioned. Vent timing repeats predictably; no one-shot timing window. The gate visibly stabilizes one segment at a time.
 
-**Runtime dependencies:** Reuse sonar, add current/thermal fields, movable baffles, rhythm/phase state, multi-input gate — **new systems required**.
+**Runtime dependencies:** Existing current/phase/baffle systems plus the new acoustic surface signatures and short-lived echo traces — **Zone 3 implementation in progress; full verification pending**.
 
 ### Level 9 — Rift Below
 **Role:** Master the Trench vocabulary and culminate in the Abyss boss.
@@ -215,7 +241,7 @@
 - **Light Anchor:** Guide bioluminescent creatures through a dark channel to illuminate the anchor glyph.
 - **Abyss Arena:** The guardian's shield is maintained by the three anchors. During boss phases, the player can destabilize one anchor to expose the boss.
 
-**Puzzle chain:** stabilize Echo, Current and Light Anchors in any order → each sends a visible pulse to the rift rim → the guardian's shield drops → boss encounter begins → use the same three systems as phase-based vulnerability opportunities.
+**Puzzle chain:** activate the Echo Anchor → use the resonant crystal to relay sonar beneath the absorbing wall and reveal the hidden Current Anchor → stabilize the Current and Light Anchors → each sends a visible pulse to the rift rim → the guardian's shield drops → boss encounter begins. The existing sonar weak-point window remains the combat hook; puzzle-station boss phases are future work.
 
 **Optional secret:** A concealed side pocket contains an ancient trench record and a collectible, revealed only by combining sonar with a distant light beacon.
 
@@ -223,7 +249,7 @@
 
 **Recovery/readability:** Anchor progress persists. Sonar reveals threats before contact. The boss can be retried without repeating the three anchor puzzles.
 
-**Runtime dependencies:** Reuse sonar, current, creature guidance and multi-branch objective systems; add boss shield/anchor hooks — **new systems required**.
+**Runtime dependencies:** Existing sonar/current and multi-anchor objective systems plus the resonant relay; boss station-driven vulnerability hooks remain future work — **Zone 3 implementation in progress; full verification pending**.
 
 ---
 

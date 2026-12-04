@@ -181,6 +181,20 @@ test('all campaign puzzle graphs have valid device, phase, plate and beam refere
       }
       if (plate.requiredCount != null) assert.ok(Number.isInteger(plate.requiredCount) && plate.requiredCount > 0);
     }
+    for (const field of puzzle.magneticFields ?? []) {
+      const controller = byId.get(field.controllerDeviceId);
+      assert.equal(controller?.type, 'polarity', `level ${number} magnetic field ${field.id} uses a polarity controller`);
+      assert.ok(Number.isFinite(field.x) && Number.isFinite(field.y));
+      assert.ok(Number.isFinite(field.radius) && field.radius > 0);
+      assert.ok(Number.isFinite(field.strength) && field.strength > 0);
+      assert.ok(field.objectIds.length > 0);
+      for (const objectId of field.objectIds) {
+        assert.equal(byId.get(objectId)?.pushable, true, `level ${number} magnetic field targets a pushable object`);
+        assert.equal(byId.get(objectId)?.magnetic, true, `level ${number} magnetic field targets a marked magnetic object`);
+      }
+      if (field.when?.deviceId) assert.ok(byId.has(field.when.deviceId));
+      if (field.when?.phaseId) assert.ok(phaseIds.has(field.when.phaseId));
+    }
     for (const item of devices.filter(device => device.pushable)) {
       assert.ok(item.bounds && item.stops?.length >= 2, `level ${number} pushable ${item.id} has bounds and recovery stops`);
     }
@@ -207,6 +221,15 @@ test('all campaign puzzle graphs have valid device, phase, plate and beam refere
       const condition = current.when;
       if (condition?.phaseId) assert.ok(phaseIds.has(condition.phaseId), `level ${number} current references phase ${condition.phaseId}`);
       if (condition?.deviceId) assert.ok(byId.has(condition.deviceId), `level ${number} current references device ${condition.deviceId}`);
+    }
+    for (const companion of puzzle.companions ?? []) {
+      assert.ok(companion.id && Number.isFinite(companion.x) && Number.isFinite(companion.y));
+      assert.ok(companion.bounds && companion.bounds.minX <= companion.x && companion.bounds.maxX >= companion.x);
+      assert.ok(companion.bounds.minY <= companion.y && companion.bounds.maxY >= companion.y);
+      for (const task of companion.tasks ?? []) {
+        assert.equal(byId.get(task.deviceId)?.type, 'activate', `level ${number} companion task targets an activate device`);
+        assert.equal((puzzle.sequence ?? []).includes(task.deviceId), false, `level ${number} companion task does not bypass an ordered sequence`);
+      }
     }
     for (const phase of puzzle.phases ?? []) {
       assert.ok(phase.id && Number.isFinite(phase.periodMs) && phase.periodMs > 0);

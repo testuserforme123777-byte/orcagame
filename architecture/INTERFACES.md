@@ -24,7 +24,7 @@ The canonical configuration is `src/game-config.js`.
 - Bonus campaign: seven echo stages, separate from regular level IDs and campaign badge rewards.
 - Final stage ID: `final-convergence`; final boss ID: `primordial-convergence`.
 - Difficulty IDs: `easy`, `hard`.
-- Character IDs: `orca`, `raccoon`, `octopus`.
+- Character IDs: `orca`, `raccoon`, `octopus`, `fox`. Fox is selectable in `GAME_CONFIG`; its final sprite artwork is still pending.
 - Power-up IDs: `sea-berry`, `golden-krill`, `bubble-shell`, `double-shot`.
 
 ### Power-up composition
@@ -81,7 +81,8 @@ const game = createGameRuntime({
   onStartLevel,
   onStartBonusLevel,
   onMainMenu,
-  onInput
+  onInput,
+  onRuntimeError // optional callback for an unrecoverable frame exception
 });
 
 game.startLevel(1);
@@ -89,7 +90,7 @@ game.start();
 game.dispose();
 ```
 
-The runtime also exposes `startBonusLevel(index)`, `startFinalLevel()`, `stop()`, `unlockAudio()`, `registerSystem(system)`, the shared managers/state/event bus and the input controller.
+The runtime also exposes `startBonusLevel(index)`, `startFinalLevel()`, `stop()`, `unlockAudio()`, `registerSystem(system)`, `resume()`, `runtimeError`, the shared managers/state/event bus and the input controller. If an update or render system throws, the runtime pauses simulation and audio, releases held controls and calls `onRuntimeError`; the animation loop keeps the DOM UI responsive. Call `resume()` after addressing the fault to resume audio and retry simulation.
 
 ## Save contract
 

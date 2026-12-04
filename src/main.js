@@ -18,7 +18,7 @@ const MAX_FRAME_TIME = 1 / 15; // slower than 15 fps runs in slow motion instead
 const PALETTE_HEX = { classic: '#101820', midnight: '#142d50', teal: '#075b62', rose: '#553448', gold: '#56451b' };
 const sanitizeBadges = list => [...new Set((list ?? []).filter(n => Number.isInteger(n) && n >= 1 && n <= TOTAL_LEVELS))];
 /** Compose specialist systems around one state/event bus and one animation loop. */
-export function createGameRuntime({ canvas = null, uiRoot = null, profile = {}, audioEnabled = true, onStartLevel = null, onStartBonusLevel = null, onMainMenu = null, onInput = null } = {}) {
+export function createGameRuntime({ canvas = null, uiRoot = null, profile = {}, audioEnabled = true, onStartLevel = null, onStartBonusLevel = null, onMainMenu = null, onInput = null, onRuntimeError = null } = {}) {
   const state = createGameState();
   const input2 = createInputController();
   const input = createInputController({ linked: [input2] }); // releasing player 1's keys releases player 2's too
@@ -95,19 +95,19 @@ export function createGameRuntime({ canvas = null, uiRoot = null, profile = {}, 
   bus.on('checkpoint.activated', checkpoint => { state.checkpoint = checkpoint; });
   bus.on('difficulty.changed', ({ difficulty }) => { state.progression.difficulty = difficulty; });
   bus.on('level.completed', result => { state.progression.currentLevel = Math.min(GAME_CONFIG.progression.totalLevels, result.level + 1); });
-  let raf = null, previous = null, running = false;
+  let raf = null, previous = null, running = false, runtimeFault = false, lastRuntimeError = null;
   // One fixed-step simulation clock: identical physics at 30, 60 or 144 fps.
   const stepper = new FixedStepper({ step: FIXED_STEP, maxFrameTime: MAX_FRAME_TIME, maxSubSteps: 5 });
   const systems = [];
   const handleUIInput = action => {
     if (action?.type === 'control') input.setControl(action.control, action.pressed);
     if (action?.type === 'resume' || action?.type === 'recover') {
-      state.gameplay.paused = false;
+      resumeRuntime();
       if (world.level) ui?.showGameplay?.(gameplayInfo());
     }
     onInput?.(action);
   };
-  const runtime = { get profile() { return playerProfile; }, get player() { return player; }, get state() { return state; }, get progression() { return progression; }, get score() { return score; }, get lives() { return lives; }, get powerUps() { return powerUps; }, get saves() { return saves; }, get audio() { return audio; }, get world() { return world; }, get playerCount() { return playerCount; }, get player2() { return coop?.player ?? null; }, setPlayerCount: count => setPlayerCount(count) };
+  const runtime = { get runtimeError() { return lastRuntimeError; }, resume: resumeRuntime, get profile() { return playerProfile; }, get player() { return player; }, get state() { return state; }, get progression() { return progression; }, get score() { return score; }, get lives() { return lives; }, get powerUps() { return powerUps; }, get saves() { return saves; }, get audio() { return audio; }, get world() { return world; }, get playerCount() { return playerCount; }, get player2() { return coop?.player ?? null; }, setPlayerCount: count => setPlayerCount(count) };
   world = new WorldSystem({ canvas, player, state, events: bus, progression, score, lives, powerUps, checkpoints, profile: playerProfile });
   /** One player (default) or local two-player co-op on a shared keyboard. */
   const setPlayerCount = count => {
@@ -134,7 +134,7 @@ export function createGameRuntime({ canvas = null, uiRoot = null, profile = {}, 
     if (event.code === 'Escape' && ui && world.level) {
       event.preventDefault();
       if (state.gameplay.paused) {
-        state.gameplay.paused = false;
+        resumeRuntime();
         audio?.resumeAudio?.();
         ui.showGameplay(gameplayInfo());
       } else ui.showPauseMenu();
@@ -168,22 +168,49 @@ export function createGameRuntime({ canvas = null, uiRoot = null, profile = {}, 
   blurTarget?.addEventListener('blur', onBlur);
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibilityChange);
   systems.push(world);
+  function resumeRuntime() {
+    runtimeFault = false;
+    lastRuntimeError = null;
+    state.gameplay.paused = false;
+    previous = null;
+    stepper.reset();
+    audio?.resumeAudio?.()?.catch?.(() => {});
+    return true;
+  }
   function frame(timestamp) {
     if (!running) return;
-    // Schedule first so a throwing system cannot silently kill the loop (and freeze all input).
-    raf = requestAnimationFrame(frame);
-    const frameDt = previous === null ? 0 : (timestamp - previous) / 1000; previous = timestamp;
-    if (!state.gameplay.paused) {
-      stepper.advance(frameDt, stepDt => {
-        for (const system of systems) system.update?.(stepDt, state, bus, input);
-      }, () => !state.gameplay.paused);
-    } else stepper.reset();
-    if (canvas) {
-      const ctx = canvas.getContext('2d');
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      for (const system of systems) system.render?.(ctx, state, bus, input);
-      if (!systems.some(s => s.render)) player.render(ctx, state.gameplay.cameraX);
+    try {
+      const frameDt = previous === null ? 0 : (timestamp - previous) / 1000;
+      previous = timestamp;
+      // A failed system is isolated: pause simulation and leave the DOM UI responsive.
+      if (!runtimeFault) {
+        if (!state.gameplay.paused) {
+          stepper.advance(frameDt, stepDt => {
+            for (const system of systems) system.update?.(stepDt, state, bus, input);
+          }, () => !state.gameplay.paused);
+        } else stepper.reset();
+        if (canvas) {
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          for (const system of systems) system.render?.(ctx, state, bus, input);
+          if (!systems.some(s => s.render)) player.render(ctx, state.gameplay.cameraX);
+        }
+      }
+    } catch (error) {
+      runtimeFault = true;
+      lastRuntimeError = error;
+      state.gameplay.paused = true;
+      input.releaseAll();
+      stepper.reset();
+      audio?.pauseAudio?.()?.catch?.(() => {});
+      try {
+        if (typeof onRuntimeError === 'function') onRuntimeError(error);
+        else console.error('[Orca Adventure] Runtime paused after a frame error:', error);
+      } catch (reportError) {
+        console.error('[Orca Adventure] Runtime error reporter failed:', reportError);
+      }
     }
+    if (running) raf = requestAnimationFrame(frame);
   }
   return {
     config: GAME_CONFIG, state, events: bus, player, profile: playerProfile, checkpoints, powerUps, lives, score, progression, saves, audio, ui, input, world,

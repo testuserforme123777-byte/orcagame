@@ -23,6 +23,8 @@ export class Orca {
     this.baseWidth = options.width ?? 66; this.baseHeight = options.height ?? 43;
     this.sizeScale = 1; this.jumpScale = 1;
     this.vx = 0; this.vy = 0; this.facing = 1; this.grounded = false;
+    this.currentFlowX = 0; this.currentFlowY = 0;
+    this.currentSurfMultiplier = 1; this.isSurfingCurrent = false;
     this.name = options.name ?? 'Orca'; this.color = options.color ?? 'classic'; this.characterType = options.characterType ?? 'orca';
     if (!CHARACTER_TYPES.includes(this.characterType)) throw new RangeError(`Unknown character type: ${this.characterType}`);
     this.physics = options.physics ?? new OrcaPhysics(options.physicsOptions);
@@ -78,6 +80,7 @@ export class Orca {
     const x = this.x + (pose.dx ?? 0), y = this.y + (pose.dy ?? 0);
     const blink = this.invulnerabilityMs > 0 && Math.floor(this.invulnerabilityMs / 75) % 2 === 0;
     if (blink) return;
+    this.#renderCurrentWake(ctx, x, y);
     this.animation.renderEffects(ctx, x, y, this.width, pose);
     // Every character goes through the same registry: sprite sheet if available, otherwise the fallback below.
     if (drawCharacterSprite(ctx, this.characterType, x, y, this.width, this.height, {
@@ -155,6 +158,36 @@ export class Orca {
     this.projectiles.render(ctx);
     ctx.save(); ctx.fillStyle = 'rgba(235,249,255,.9)'; ctx.font = '12px system-ui, sans-serif'; ctx.textAlign = 'center';
     ctx.restore(); this.#renderName(ctx);
+  }
+
+  #renderCurrentWake(ctx, x, y) {
+    if (!this.isSurfingCurrent) return;
+    const flowX = Number.isFinite(this.currentFlowX) ? this.currentFlowX : 0;
+    const flowY = Number.isFinite(this.currentFlowY) ? this.currentFlowY : 0;
+    if (Math.hypot(flowX, flowY) < 1) return;
+
+    const phase = this.animation.time ?? 0;
+    ctx.save();
+    ctx.translate(x + this.width / 2, y + this.height / 2);
+    ctx.rotate(Math.atan2(flowY, flowX));
+    ctx.strokeStyle = '#9cecff';
+    ctx.shadowColor = '#9cecff';
+    ctx.shadowBlur = 8;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.72;
+    for (let index = 0; index < 3; index += 1) {
+      const offset = (index - 1) * 9;
+      const wave = Math.sin(phase * 5 + index * 0.9);
+      const tail = this.width * 0.48 + index * 4 + (wave + 1) * 3;
+      ctx.beginPath();
+      ctx.moveTo(-this.width * 0.34, offset);
+      ctx.quadraticCurveTo(
+        -this.width * 0.48 - tail * 0.25, offset + wave * 2,
+        -this.width * 0.48 - tail, offset + wave * 4
+      );
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   #renderName(ctx) {

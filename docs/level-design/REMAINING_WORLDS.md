@@ -17,6 +17,14 @@
 **World fantasy:** A living maze of towering kelp, root arches, drifting spores and hidden clearings. The player learns to read growth patterns and redirect gentle water movement. Move from sunlit green-gold shallows to deep emerald cathedral spaces.
 
 **World vocabulary:** kelp gates, spore pods, root anchors, seed clusters, gentle currents and sonar-readable growth patterns.
+**Combined mechanic set — existing mechanics plus proposed addition**
+
+- **Existing:** kelp gates and root arches; spore pods and ordered spore-bell sequences; root anchors and movable seed stones; gentle, valve/fan-controlled currents; sonar-readable growth patterns; scripted glowfish routes and linked root cradles.
+- **New addition — Creature Cooperation (proposed, not implemented):** befriend selected wildlife and issue simple commands: follow, wait/hold position, and interact. Each companion species has one legible role, such as a small fish reaching a narrow switch, a turtle helping move a seed stone, or a fast creature briefly distracting a patrol. Puzzle schools remain distinct from commandable companions.
+- **How they combine:** companions help reach root switches and operate spore mechanisms while the player redirects currents, opens kelp gates and positions seed stones. Companions should never be required for ordinary movement or be vulnerable to permanent loss.
+- **Level rollout:** Level 10 introduces one friendly creature and a safe follow/hold interaction; Level 11 combines a companion command with the ordered spore bells and current routing; Level 12 uses two complementary creature roles in an optional root route and a fair Kelp Guardian station opportunity.
+- **Required implementation changes:** add a companion entity/state machine, small command vocabulary, species capability data, follow/hold/interact behaviours, simple obstacle avoidance and safe recovery; add interaction prompts, animation/audio feedback and co-op ownership rules; define persistence for befriended companions and last-safe positions; test command interruption, path recovery, enemy separation, save/restore and solo fallback.
+
 
 ### Level 10 — Tangled Forest
 **Role:** Introduce living route logic without relying on creature AI.
@@ -68,6 +76,14 @@
 **World fantasy:** A cold, open shelf of ice caverns, drifting floes, blue crevasses and aurora-lit ruins. The player learns to read reflection and the slow movement of large ice masses. Keep the visual language crisp and high-contrast.
 
 **World vocabulary:** mirror ice, ice gates, floe weights, reflected light, thermal vents and aurora prisms.
+**Combined mechanic set — existing mechanics plus proposed addition**
+
+- **Existing:** rotatable ice mirrors and reflected light networks; occluded beam paths and external receivers; ice gates; movable floe weights and linked moorings; thermal vents; sonar-revealed receivers; aurora prisms.
+- **New addition — Light Refraction (proposed, not implemented):** introduce rotatable or placeable ice prisms that split a beam into authored colour components or refract it toward a new direction. Receivers may require a particular colour and direction. Existing mirrors continue to reflect a beam; prisms add splitting/refraction rather than replacing mirrors.
+- **How they combine:** the player routes light with mirrors, moves floes to expose or block routes, uses sonar to discover hidden receivers, and positions prisms to deliver the correct colour to multiple locks. Thermal vents may temporarily fog or clear an optional route, but the main puzzle must remain recoverable.
+- **Level rollout:** Level 13 introduces one prism that redirects a single beam; Level 14 combines a prism route with moving floes and mirror alignment; Level 15 chains multiple prisms and receivers in the Aurora Vault before the Ice Leviathan encounter.
+- **Required implementation changes:** extend the light-network schema with prism nodes, orientation, split/refraction rules, beam colour/intensity and receiver requirements; keep tracing deterministic and occlusion-aware; add prism rendering and clear non-colour cues; invalidate cached beam paths only when relevant devices change; test reflection/refraction chains, multiple receivers, occlusion, save compatibility and performance.
+
 
 ### Level 13 — Frozen Labyrinth
 **Role:** Introduce reflection and orientation in a compact frozen ruin.
@@ -119,6 +135,14 @@
 **World fantasy:** A vast, pressurised trench of black-smoker chimneys, glowing sponge forests and ancient pressure machinery. The player learns to read pressure rhythms and use safe flow corridors. Keep the mood immense and dark but never visually unreadable.
 
 **World vocabulary:** pressure valves, vent deflectors, glow markers, pressure locks, sonar silhouettes and black-smoker pulses.
+**Combined mechanic set — existing mechanics plus proposed addition**
+
+- **Existing:** pressure valves and locks; rotatable vent deflectors; conditional current lanes; periodic SURGE/QUIET phases; sonar-revealed silhouettes/receivers; movable pressure cores; black-smoker pulse timing.
+- **New addition — Pressure Manipulation (proposed, not implemented):** let the player trigger a short-range pressure pulse from an authored pressure source or acquired ability charge. A pulse creates a directed burst that can propel the orca, move eligible puzzle objects, and interrupt a telegraphed enemy action. It is distinct from the existing continuous current force and timed vent phase.
+- **How they combine:** valves determine where pressure is stored or routed; deflectors aim the pulse; smoker phases determine safe activation windows; sonar reveals pressure relays; a pulse can move a core into its cradle or briefly expose a guardian weak point. No pulse may pin the player against a hazard.
+- **Level rollout:** Level 16 introduces a safe vent that pushes the player across a gap; Level 17 combines pulse timing with SURGE/QUIET phases and a movable basalt core; Level 18 chains valves and deflectors to expose a pressure station during the Hadal Sovereign encounter.
+- **Required implementation changes:** add data-authored pressure emitters/relays, direction, radius, impulse, cooldown/charge and activation rules; reuse a common force/impulse helper for players and opted-in objects; add an enemy interrupt interface with explicit permitted states; provide strong telegraph, sound and particle feedback; test impulse bounds, hazard safety, phase timing, co-op, save policy and object recovery.
+
 
 ### Level 16 — Pressure Stations
 **Role:** Introduce pressure routing as a clear cause-and-effect network.
@@ -170,6 +194,14 @@
 **World fantasy:** A mythic underwater interpretation of northern fjords: rune-carved stone, submerged bridges, world-tree roots, aurora ribbons and colossal halls. The player learns to interpret environmental symbols and combine established vocabulary.
 
 **World vocabulary:** rune sequences, root anchors, rune mirrors, pressure locks, currents and sonar-revealed inscriptions.
+**Combined mechanic set — existing mechanics plus proposed addition**
+
+- **Existing:** ordered rune sequences; movable root anchors/weights and linked cradles; rune mirrors and reflected light receivers; pressure locks; current lanes; sonar-revealed inscriptions and receivers; guardian weak-point windows.
+- **New addition — Gravity Wells (proposed, not implemented):** rune anchors create local fields that pull or repel the player and explicitly marked objects. The player can activate or reverse a well through a rune device. Field strength falls off with distance, and safe swim control remains available outside the centre.
+- **How they combine:** gravity repositions root weights, changes how the player approaches rune switches, and can bend eligible projectiles or alter a boss attack lane. The player combines gravity polarity with currents, mirror alignment and rune order; gravity must not silently move every object in the level.
+- **Level rollout:** Level 19 introduces one stationary pull well with a visible safe boundary; Level 20 combines two wells with root weights, current routing and the World Tree mirror; Level 21 chains polarity changes with rune seals and prism alignment, then uses a readable gravity interaction during the Frost Jötunn encounter.
+- **Required implementation changes:** add data-authored well radius, strength, polarity, falloff and eligible target categories; create a shared bounded force-field update for players, opted-in objects and projectiles; define collision/overlap and platform interaction; add clear field-boundary and polarity visuals; define boss hooks and save/restore policy; test stacking, cancellation, maximum speed, collision stability, co-op and performance.
+
 
 ### Level 19 — Rune Fjords
 **Role:** Introduce rune logic as a visual observation and ordered-interaction puzzle.

@@ -489,22 +489,33 @@ test('Heart of the Reef teaches sonar discovery before the hidden echo shell unl
 
 
 
-test('Flooded Archives requires the player to push its weight into the east current before the cradle can activate', () => {
+test('Flooded Archives combines magnetic repulsion with sluice and stone-weight routing', () => {
   const h = harness(PUZZLE_LEVELS[5]);
-  for (const [x, y] of [[720, 340], [1900, 340], [3050, 340]]) interactAt(h, x, y);
+  interactAt(h, 720, 340);
+  interactAt(h, 1900, 340);
+  assert.equal(h.puzzles.states.get('west-current-gate'), true);
+
+  interactAt(h, 3250, 220);
+  interactAt(h, 3250, 220);
+  for (let frame = 0; frame < 420; frame += 1) h.tick();
+  assert.equal(h.puzzles.states.get('archive-iron-relic'), 1, 'repulsion moves the iron relic into its magnetic cradle');
+  assert.equal(h.puzzles.states.get('archive-magnetic-cradle'), true);
+
+  interactAt(h, 3050, 340);
+  assert.equal(h.puzzles.states.get('east-waterwheel-gate'), true);
   const weight = h.puzzles.objectPositions.get('archive-weight');
-  assert.equal(weight.x, 3860, 'opening the sluices does not pull the weight into the current');
+  assert.equal(weight.x, 3860, 'opening the sluices does not pull the stone weight into the current');
   for (let frame = 0; frame < 60; frame += 1) h.tick();
-  assert.equal(weight.x, 3860, 'the weight stays put until the player pushes it east');
+  assert.equal(weight.x, 3860, 'the stone weight stays put until the player pushes it east');
 
   for (let frame = 0; frame < 260 && !h.puzzles.isComplete(); frame += 1) {
     const position = h.puzzles.objectPositions.get('archive-weight');
     h.player.x = position.x - 20; h.player.y = 338; h.player.vx = 180; h.player.vy = 0;
     h.tick();
   }
-  assert.equal(h.puzzles.states.get('archive-weight'), 2, 'the current helps seat the weight at the final stop');
-  assert.equal(h.puzzles.states.get('archive-cradle'), true, 'the linked cradle recognizes the weight');
-  assert.equal(h.puzzles.isComplete(), true, 'all sluices and the final weight objective are required');
+  assert.equal(h.puzzles.states.get('archive-weight'), 2, 'the current helps seat the stone weight at the final stop');
+  assert.equal(h.puzzles.states.get('archive-cradle'), true, 'the linked cradle recognizes the stone weight');
+  assert.equal(h.puzzles.isComplete(), true, 'magnetic routing, all sluices and the stone weight are required');
 });
 
 test('Colossus Sanctuary seats its weight before the traced observatory beam opens the gate', () => {
@@ -520,6 +531,17 @@ test('Colossus Sanctuary seats its weight before the traced observatory beam ope
   assert.equal(h.puzzles.states.get('weight-gallery'), 1);
   assert.equal(h.puzzles.objectPositions.get('weight-gallery').x, 1150);
   assert.equal(h.puzzles.states.get('colossus-pressure-plate'), true);
+
+  interactAt(h, 1200, 230);
+  for (let frame = 0; frame < 240; frame += 1) h.tick();
+  assert.equal(h.puzzles.states.get('colossus-core-cradle-west'), true,
+    'attraction seats the magnetic core in the western cradle');
+
+  interactAt(h, 2850, 230);
+  interactAt(h, 2850, 230);
+  for (let frame = 0; frame < 650; frame += 1) h.tick();
+  assert.equal(h.puzzles.states.get('colossus-core-cradle-east'), true,
+    'repulsion carries the magnetic core to the eastern cradle');
 
   for (let turn = 0; turn < 2; turn += 1) interactAt(h, 2300, 330);
   interactAt(h, 3400, 340);

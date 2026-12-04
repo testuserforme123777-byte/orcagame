@@ -1,10 +1,114 @@
 const distance = (a, b) => Math.hypot((a.x + (a.w ?? 0) / 2) - b.x, (a.y + (a.h ?? 0) / 2) - b.y);
+const BOOLEAN_DEVICE_TYPES = new Set(['toggle', 'activate', 'plate', 'receiver']);
+const defaultDeviceState = device => device.initial ?? (BOOLEAN_DEVICE_TYPES.has(device.type) ? false : 0);
 const validState = (device, value) => {
-  if (device.type === 'toggle' || device.type === 'activate' || device.type === 'plate' || device.type === 'receiver') return typeof value === 'boolean';
+  if (BOOLEAN_DEVICE_TYPES.has(device.type)) return typeof value === 'boolean';
   if (device.pushable && value === -1) return true;
-  const limit = device.type === 'rotate' ? 4 : device.positions ?? device.stops?.length ?? 3;
+  const limit = device.type === 'rotate' ? 4 : device.type === 'polarity' ? 3 : device.positions ?? device.stops?.length ?? 3;
   return Number.isInteger(value) && value >= 0 && value < limit;
 };
+
+function drawMagneticCoil(ctx, polarity, time) {
+  const active = polarity === 1 || polarity === 2;
+  const color = polarity === 1 ? '#77dfff' : polarity === 2 ? '#ffb36b' : '#9aafbd';
+  const sign = polarity === 1 ? '+' : polarity === 2 ? '−' : '○';
+  ctx.save();
+  ctx.shadowColor = color;
+  ctx.shadowBlur = active ? 18 : 6;
+  ctx.strokeStyle = color;
+  ctx.fillStyle = 'rgba(24,43,61,.9)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, 0, 21, -Math.PI * 0.78, Math.PI * 0.78);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, 21, Math.PI * 0.22, Math.PI * 0.78);
+  ctx.stroke();
+  ctx.fillStyle = active ? 'rgba(105,205,245,.2)' : 'rgba(150,175,190,.12)';
+  ctx.beginPath();
+  ctx.arc(0, 0, 14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.font = 'bold 17px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(sign, 0, 1);
+  ctx.globalAlpha = active ? 0.85 : 0.35;
+  for (let index = 0; index < 3; index += 1) {
+    const angle = time / 650 + index * Math.PI * 2 / 3;
+    ctx.beginPath();
+    ctx.arc(Math.cos(angle) * 29, Math.sin(angle) * 29, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawMagneticRelic(ctx, active, time) {
+  const glow = active ? '#9fe5ff' : '#8799a6';
+  ctx.save();
+  ctx.shadowColor = glow;
+  ctx.shadowBlur = active ? 13 : 4;
+  ctx.fillStyle = '#526879';
+  ctx.strokeStyle = glow;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.rect(-22, -15, 44, 30);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#d8e6ed';
+  ctx.fillRect(-12, -5, 24, 10);
+  ctx.fillStyle = '#43586a';
+  for (const x of [-15, 15]) {
+    ctx.beginPath();
+    ctx.arc(x, 0, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (active) {
+    ctx.globalAlpha = 0.8;
+    ctx.strokeStyle = '#c9f3ff';
+    ctx.lineWidth = 1.5;
+    const pulse = 3 + Math.sin(time / 160) * 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 27 + pulse, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawResonantCrystal(ctx, active, time) {
+  const glow = active ? '#d2b7ff' : '#83c8e8';
+  ctx.save();
+  ctx.shadowColor = glow;
+  ctx.shadowBlur = active ? 24 : 10;
+  ctx.fillStyle = 'rgba(106,145,194,.55)';
+  ctx.strokeStyle = glow;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-20, 13);
+  ctx.lineTo(-13, -16);
+  ctx.lineTo(-2, -27);
+  ctx.lineTo(15, -12);
+  ctx.lineTo(21, 14);
+  ctx.lineTo(0, 25);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = '#eff2ff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-13, -16);
+  ctx.lineTo(0, 25);
+  ctx.lineTo(15, -12);
+  ctx.moveTo(-13, -16);
+  ctx.lineTo(15, -12);
+  ctx.stroke();
+  ctx.globalAlpha = 0.8;
+  ctx.fillStyle = '#e9e1ff';
+  ctx.beginPath();
+  ctx.arc(Math.sin(time / 300) * 3, -2, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
 
 function drawCoralBloom(ctx, item, active, time) {
   const palette = {
@@ -402,6 +506,8 @@ export class PuzzleSystem {
     this.states = new Map();
     this.objectPositions = new Map();
     this.schools = [];
+    this.companions = [];
+    this.nearbyCompanion = null;
     this.sequenceProgress = 0;
     this.completed = false;
     this.bossWindowMs = 0;
@@ -410,15 +516,44 @@ export class PuzzleSystem {
     this.sonarHeld = new Map();
     this.nearby = null;
     this.elapsedMs = 0;
+    this.echoTraces = [];
   }
 
   start(config = null) {
     this.config = config;
     this.elapsedMs = 0;
+    this.echoTraces = [];
     this.devices = (config?.devices ?? []).map(item => ({ ...item, revealMs: 0, pulseMs: 0 }));
-    this.states = new Map(this.devices.map(item => [item.id, item.initial ?? (['toggle', 'activate', 'plate', 'receiver'].includes(item.type) ? false : 0)]));
+    this.states = new Map(this.devices.map(item => [item.id, defaultDeviceState(item)]));
+    this.deviceById = new Map(this.devices.map(item => [item.id, item]));
     this.objectPositions = new Map(this.devices.filter(item => item.pushable).map(item => [item.id, { x: item.x, y: item.y }]));
     this.schools = (config?.schools ?? []).map(school => ({ ...school }));
+    const companionIds = new Set();
+    const companionDefinitions = config?.companions ?? [];
+    if (!Array.isArray(companionDefinitions) || companionDefinitions.length > 4 || companionDefinitions.some(companion => {
+      const invalid = !companion || typeof companion !== 'object' || !companion.id || companionIds.has(companion.id) ||
+        !Number.isFinite(companion.x) || !Number.isFinite(companion.y) ||
+        !Number.isFinite(companion.speed) || companion.speed <= 0 || companion.speed > 260 ||
+        !Number.isFinite(companion.followDistance ?? 92) || (companion.followDistance ?? 92) < 20 || (companion.followDistance ?? 92) > 220 ||
+        !Number.isFinite(companion.commandRadius ?? 100) || (companion.commandRadius ?? 100) < 40 || (companion.commandRadius ?? 100) > 180 ||
+        !Number.isFinite(companion.recoverDistance ?? 1200) || (companion.recoverDistance ?? 1200) < 300 || (companion.recoverDistance ?? 1200) > 3000 ||
+        !companion.bounds || !['minX','maxX','minY','maxY'].every(key => Number.isFinite(companion.bounds[key])) ||
+        companion.bounds.minX > companion.bounds.maxX || companion.bounds.minY > companion.bounds.maxY ||
+        companion.bounds.minX > companion.x || companion.bounds.maxX < companion.x || companion.bounds.minY > companion.y || companion.bounds.maxY < companion.y ||
+        !Array.isArray(companion.tasks) || companion.tasks.length > 8 || companion.tasks.some(task => {
+          const target = task && this.deviceById.get(task.deviceId);
+          return !target || target.type !== 'activate' || target.external || !task.deviceId ||
+            (config?.sequence ?? []).includes(task.deviceId) ||
+            (task.range != null && (!Number.isFinite(task.range) || task.range < 20 || task.range > 120));
+        }) ||
+        (companion.recovery != null && (!Number.isFinite(companion.recovery.x) || !Number.isFinite(companion.recovery.y) ||
+          companion.recovery.x < companion.bounds.minX || companion.recovery.x > companion.bounds.maxX ||
+          companion.recovery.y < companion.bounds.minY || companion.recovery.y > companion.bounds.maxY));
+      if (!invalid) companionIds.add(companion.id);
+      return invalid;
+    })) throw new TypeError('Invalid companion definition');
+    this.companions = companionDefinitions.map(companion => ({ ...companion, mode: 'follow', taskIndex: 0, x: companion.x, y: companion.y, recovery: { x: companion.recovery?.x ?? companion.x, y: companion.recovery?.y ?? companion.y } }));
+    this.nearbyCompanion = null;
     this.sequenceProgress = 0;
     this.completed = !config;
     this.bossWindowMs = 0;
@@ -426,10 +561,18 @@ export class PuzzleSystem {
     if (new Set(phases.map(phase => phase.id)).size !== phases.length || phases.some(phase => !phase.id || !Number.isFinite(phase.periodMs) || phase.periodMs <= 0 || !Number.isFinite(phase.activeMs) || phase.activeMs < 0 || phase.activeMs > phase.periodMs || (phase.offsetMs != null && !Number.isFinite(phase.offsetMs)))) {
       throw new TypeError('Invalid puzzle phase definition');
     }
+    const currents = config?.currents ?? [];
+    if (!Array.isArray(currents) || currents.some(current =>
+      current.surfMultiplier != null &&
+      (!Number.isFinite(current.surfMultiplier) || current.surfMultiplier < 1 ||
+        current.surfMultiplier > 1.4 || Math.hypot(current.vx ?? 0, current.vy ?? 0) <= 0)
+    )) {
+      throw new TypeError('Invalid current surfing definition');
+    }
     this.phaseTimes = new Map(phases.map(phase => [phase.id, ((phase.offsetMs ?? 0) % phase.periodMs + phase.periodMs) % phase.periodMs]));
     this.plateOccupancy = new Map();
     this.plateHoldTimes = new Map(this.devices.filter(item => item.type === 'plate').map(item => [item.id, 0]));
-    const deviceById = new Map(this.devices.map(item => [item.id, item]));
+    const deviceById = this.deviceById;
     for (const plate of this.devices.filter(item => item.type === 'plate')) {
       const linkedIds = plate.linkedObjects ?? (plate.linkedObject ? [plate.linkedObject] : []);
       if ((plate.linkedObject && plate.linkedObjects) ||
@@ -444,6 +587,75 @@ export class PuzzleSystem {
         throw new TypeError(`Invalid pressure plate definition: ${plate.id}`);
       }
     }
+
+    const magneticFields = config?.magneticFields ?? [];
+    const fieldIds = new Set();
+    if (!Array.isArray(magneticFields) || magneticFields.some(field => {
+      const controller = field && deviceById.get(field.controllerDeviceId);
+      const objectIds = field?.objectIds;
+      const invalid = !field || typeof field !== 'object' ||
+        !field.id || fieldIds.has(field.id) ||
+        !controller || controller.type !== 'polarity' ||
+        !Number.isFinite(field.x) || !Number.isFinite(field.y) ||
+        !Number.isFinite(field.radius) || field.radius <= 0 || field.radius > 2000 ||
+        !Number.isFinite(field.strength) || field.strength <= 0 || field.strength > 500 ||
+        !Array.isArray(objectIds) || objectIds.length === 0 ||
+        new Set(objectIds).size !== objectIds.length ||
+        objectIds.some(id => {
+          const object = deviceById.get(id);
+          return !object?.pushable || object.magnetic !== true;
+        }) ||
+        (field.when?.deviceId && !deviceById.has(field.when.deviceId)) ||
+        (field.when?.phaseId && !(config?.phases ?? []).some(phase => phase.id === field.when.phaseId));
+      if (!invalid) fieldIds.add(field.id);
+      return invalid;
+    })) {
+      throw new TypeError('Invalid magnetic field definition');
+    }
+    if (this.devices.some(item =>
+      item.type === 'polarity' &&
+      (!Number.isInteger(this.states.get(item.id)) || this.states.get(item.id) < 0 || this.states.get(item.id) > 2)
+    )) {
+      throw new TypeError('Invalid magnetic polarity state');
+    }
+    if (magneticFields.some(field =>
+      field.stopRadius != null &&
+      (!Number.isFinite(field.stopRadius) || field.stopRadius < 0 || field.stopRadius >= field.radius)
+    )) {
+      throw new TypeError('Invalid magnetic field stop radius');
+    }
+    this.magneticFields = magneticFields;
+
+    const acousticSurfaces = config?.echoSurfaces ?? [];
+    const surfaceIds = new Set();
+    if (!Array.isArray(acousticSurfaces) || acousticSurfaces.length > 64 || acousticSurfaces.some(surface => {
+      const invalid = !surface || typeof surface !== 'object' ||
+        !surface.id || surfaceIds.has(surface.id) ||
+        !['stone', 'hollow', 'absorbing'].includes(surface.material) ||
+        !Number.isFinite(surface.x) || !Number.isFinite(surface.y) ||
+        !Number.isFinite(surface.w) || surface.w <= 0 ||
+        !Number.isFinite(surface.h) || surface.h <= 0;
+      if (!invalid) surfaceIds.add(surface.id);
+      return invalid;
+    })) throw new TypeError('Invalid acoustic surface definition');
+
+    const echoRelays = config?.echoRelays ?? [];
+    const relayIds = new Set();
+    if (!Array.isArray(echoRelays) || echoRelays.length > 16 || echoRelays.some(relay => {
+      const target = relay && deviceById.get(relay.deviceId);
+      const invalid = !relay || typeof relay !== 'object' ||
+        !relay.id || relayIds.has(relay.id) ||
+        !target?.pushable || target.resonant !== true ||
+        !Array.isArray(relay.receiverIds) || relay.receiverIds.length === 0 || relay.receiverIds.length > 8 ||
+        new Set(relay.receiverIds).size !== relay.receiverIds.length ||
+        relay.receiverIds.some(id => !deviceById.has(id)) ||
+        (relay.range != null && (!Number.isFinite(relay.range) || relay.range <= 0 || relay.range > 1200));
+      if (!invalid) relayIds.add(relay.id);
+      return invalid;
+    })) throw new TypeError('Invalid echo relay definition');
+    this.echoSurfaces = acousticSurfaces;
+    this.echoRelays = echoRelays;
+
     this.interactHeld.clear();
     this.sonarHeld.clear();
     this.nearby = null;
@@ -478,15 +690,19 @@ export class PuzzleSystem {
       this.phaseTimes.set(phase.id, (elapsed + dt * 1000) % phase.periodMs);
     }
     this.elapsedMs += dt * 1000;
+    this.echoTraces = this.echoTraces.map(trace => ({ ...trace, remainingMs: trace.remainingMs - dt * 1000 })).filter(trace => trace.remainingMs > 0);
     for (const item of this.devices) {
       item.revealMs = Math.max(0, item.revealMs - dt * 1000);
       item.pulseMs = Math.max(0, (item.pulseMs ?? 0) - dt * 1000);
     }
     this.nearby = null;
+    this.nearbyCompanion = null;
     for (const actor of actors) {
       const player = actor.player, input = actor.input, index = actor.index ?? 0;
       if (!player || !input) continue;
-      const candidate = this.#nearest(player);
+      const companion = this.#nearestCompanion(player);
+      if (companion) this.nearbyCompanion = companion;
+      const candidate = companion ? null : this.#nearest(player);
       if (candidate) {
         const d = distance({ x: player.x, y: player.y, w: player.width, h: player.height }, this.#position(candidate));
         const currentD = this.nearby ? distance({ x: player.x, y: player.y, w: player.width, h: player.height }, this.#position(this.nearby)) : Infinity;
@@ -494,7 +710,10 @@ export class PuzzleSystem {
       }
       const held = Boolean(input.isDown?.('interact') ?? input.interact);
       const wasHeld = this.interactHeld.get(index) ?? false;
-      if (!this.completed && held && !wasHeld) this.#interact(player);
+      if (!this.completed && held && !wasHeld) {
+        if (companion) this.#commandCompanion(companion, index);
+        else this.#interact(player);
+      }
       this.interactHeld.set(index, held);
       const sonar = Boolean(input.isDown?.('sonar') ?? input.sonar);
       const sonarWasHeld = this.sonarHeld.get(index) ?? false;
@@ -502,8 +721,10 @@ export class PuzzleSystem {
       this.sonarHeld.set(index, sonar);
     }
     this.#updateSchools(dt, actors);
+    this.#updateCompanions(dt, actors);
     this.#moveObjects(dt, actors);
     this.#applyCurrents(dt, actors);
+    this.#applyMagneticFields(dt);
     this.#updatePressurePlates(actors, dt);
     this.#refreshCompletion(true);
   }
@@ -530,6 +751,62 @@ export class PuzzleSystem {
       if (d <= (this.config.interactionRadius ?? 112) && d < bestDistance) { best = item; bestDistance = d; }
     }
     return best;
+  }
+
+  #nearestCompanion(player) {
+    let best = null, bestDistance = Infinity;
+    for (const companion of this.companions) {
+      const d = Math.hypot(player.x + player.width / 2 - companion.x, player.y + player.height / 2 - companion.y);
+      if (d <= (companion.commandRadius ?? 100) && d < bestDistance) { best = companion; bestDistance = d; }
+    }
+    return best;
+  }
+
+  #commandCompanion(companion, actorIndex) {
+    const modes = ['follow', 'wait', 'assist'];
+    companion.mode = modes[(modes.indexOf(companion.mode) + 1) % modes.length];
+    companion.ownerIndex = actorIndex;
+    if (companion.mode === 'wait') { companion.waitX = companion.x; companion.waitY = companion.y; }
+    this.events?.emit?.('puzzle.companionCommand', { puzzleId: this.config.id, companionId: companion.id, mode: companion.mode, actorIndex });
+  }
+
+  #updateCompanions(dt, actors) {
+    for (const companion of this.companions) {
+      const owner = actors.find(actor => actor.index === companion.ownerIndex && actor.player) ?? actors.find(actor => actor.player);
+      const player = owner?.player;
+      if (!player) continue;
+      const separation = Math.hypot(player.x + player.width / 2 - companion.x, player.y + player.height / 2 - companion.y);
+      if (separation > (companion.recoverDistance ?? 1200)) {
+        companion.x = companion.recovery.x; companion.y = companion.recovery.y;
+        companion.mode = 'follow'; companion.taskIndex = 0;
+        this.events?.emit?.('puzzle.companionRecovered', { puzzleId: this.config.id, companionId: companion.id });
+      }
+      let target = null;
+      if (companion.mode === 'follow') {
+        const facing = player.facing ?? (player.vx < 0 ? -1 : 1);
+        target = { x: player.x + player.width / 2 - facing * (companion.followDistance ?? 92), y: player.y + player.height / 2 + (companion.followHeight ?? -18) };
+      } else if (companion.mode === 'wait') target = { x: companion.waitX ?? companion.x, y: companion.waitY ?? companion.y };
+      else if (companion.mode === 'assist') {
+        while (companion.taskIndex < companion.tasks.length && this.states.get(companion.tasks[companion.taskIndex].deviceId) === true) companion.taskIndex += 1;
+        const task = companion.tasks[companion.taskIndex];
+        if (!task) { companion.mode = 'follow'; continue; }
+        const device = this.deviceById.get(task.deviceId), position = this.#position(device);
+        target = { x: position.x, y: position.y };
+        if (Math.hypot(target.x - companion.x, target.y - companion.y) <= (task.range ?? 44) && !this.#unmetRequirement(device) && (!device.requiresSequence || this.sequenceProgress >= (this.config.sequence?.length ?? 0))) {
+          this.states.set(device.id, true); device.pulseMs = 1250;
+          this.events?.emit?.('puzzle.deviceChanged', { puzzleId: this.config.id, deviceId: device.id, state: true, source: 'companion' });
+          this.#refreshCompletion(true); companion.taskIndex += 1;
+          if (companion.taskIndex >= companion.tasks.length) companion.mode = 'follow';
+        }
+      }
+      if (!target) continue;
+      target.x = Math.max(companion.bounds.minX, Math.min(companion.bounds.maxX, target.x));
+      target.y = Math.max(companion.bounds.minY, Math.min(companion.bounds.maxY, target.y));
+      const dx = target.x - companion.x, dy = target.y - companion.y, length = Math.hypot(dx, dy);
+      const step = companion.speed * Math.max(0, Math.min(dt, 0.1));
+      if (length <= step || length < 1) { companion.x = target.x; companion.y = target.y; }
+      else { companion.x += dx / length * step; companion.y += dy / length * step; }
+    }
   }
 
   #unmetRequirement(item) {
@@ -574,6 +851,7 @@ export class PuzzleSystem {
       this.states.set(item.id, true);
     } else if (item.type === 'toggle') this.states.set(item.id, !this.states.get(item.id));
     else if (item.type === 'activate') this.states.set(item.id, true);
+    else if (item.type === 'polarity') this.states.set(item.id, (this.states.get(item.id) + 1) % 3);
     else if (item.type === 'rotate') this.states.set(item.id, (this.states.get(item.id) + 1) % 4);
     else if (item.type === 'move') this.states.set(item.id, (this.states.get(item.id) + 1) % (item.positions ?? item.stops?.length ?? 3));
     item.pulseMs = 1250;
@@ -590,12 +868,60 @@ export class PuzzleSystem {
       bossWindowOpened = true;
       this.events?.emit?.('boss.weakpointExposed', { puzzleId: this.config.id, windowMs: this.bossWindowMs, label: this.config.bossWeakness.label ?? 'Weak point exposed' });
     }
+    const origin = { x: player.x + player.width / 2, y: player.y + player.height / 2 };
     for (const item of this.devices) {
-      if (!item.hidden || distance({ x: player.x, y: player.y, w: player.width, h: player.height }, this.#position(item)) > range) continue;
+      if (!item.hidden || distance({ x: player.x, y: player.y, w: player.width, h: player.height }, this.#position(item)) > range ||
+          this.#echoBlocked(origin, this.#position(item), null)) continue;
       item.revealMs = 4200;
       revealed += 1;
     }
-    this.events?.emit?.('puzzle.sonar', { puzzleId: this.config.id, x: player.x + player.width / 2, y: player.y + player.height / 2, revealed, bossWindowOpened });
+    let echoes = 0, relayed = 0;
+    const surfaces = [...(this.echoSurfaces ?? [])].sort((a, b) =>
+      Math.hypot(a.x + a.w / 2 - origin.x, a.y + a.h / 2 - origin.y) -
+      Math.hypot(b.x + b.w / 2 - origin.x, b.y + b.h / 2 - origin.y));
+    for (const surface of surfaces) {
+      const target = { x: surface.x + surface.w / 2, y: surface.y + surface.h / 2 };
+      if (Math.hypot(target.x - origin.x, target.y - origin.y) > range ||
+          this.#echoBlocked(origin, target, surface.id)) continue;
+      const signature = surface.material === 'hollow' ? 'ring' : surface.material === 'absorbing' ? 'damped' : 'sharp';
+      this.echoTraces.push({ x1: origin.x, y1: origin.y, x2: target.x, y2: target.y, signature, remainingMs: surface.material === 'hollow' ? 1800 : 1050 });
+      echoes += 1;
+    }
+    for (const relay of this.echoRelays ?? []) {
+      const relayDevice = this.deviceById.get(relay.deviceId);
+      const relayPosition = this.#position(relayDevice);
+      if (Math.hypot(relayPosition.x - origin.x, relayPosition.y - origin.y) > (relay.range ?? range) ||
+          this.#echoBlocked(origin, relayPosition, null)) continue;
+      for (const receiverId of relay.receiverIds) {
+        const receiver = this.deviceById.get(receiverId);
+        const target = this.#position(receiver);
+        if (Math.hypot(target.x - relayPosition.x, target.y - relayPosition.y) > (relay.range ?? range) ||
+            this.#echoBlocked(relayPosition, target, null)) continue;
+        receiver.revealMs = 4200;
+        this.echoTraces.push({ x1: relayPosition.x, y1: relayPosition.y, x2: target.x, y2: target.y, signature: 'relay', remainingMs: 2200 });
+        relayed += 1;
+      }
+    }
+    if (this.echoTraces.length > 256) this.echoTraces.splice(0, this.echoTraces.length - 256);
+    this.events?.emit?.('puzzle.sonar', { puzzleId: this.config.id, x: origin.x, y: origin.y, revealed, echoes, relayed, bossWindowOpened });
+  }
+
+  #echoBlocked(from, to, targetId = null) {
+    for (const surface of this.echoSurfaces ?? []) {
+      if (surface.id === targetId || surface.blocksEcho === false) continue;
+      if (surface.material !== 'absorbing' && surface.blocksEcho !== true) continue;
+      const left = surface.x, right = surface.x + surface.w, top = surface.y, bottom = surface.y + surface.h;
+      const dx = to.x - from.x, dy = to.y - from.y;
+      let t0 = 0, t1 = 1, blocked = false;
+      for (const [p, q] of [[-dx, from.x - left], [dx, right - from.x], [-dy, from.y - top], [dy, bottom - from.y]]) {
+        if (p === 0) { if (q < 0) blocked = true; continue; }
+        const t = q / p;
+        if (p < 0) t0 = Math.max(t0, t);
+        else t1 = Math.min(t1, t);
+      }
+      if (!blocked && t0 <= t1 && t0 <= 1 && t1 >= 0) return true;
+    }
+    return false;
   }
 
   #updateSchools(dt, actors = []) {
@@ -667,6 +993,16 @@ export class PuzzleSystem {
   }
 
   #applyCurrents(dt, actors) {
+    // Flow is derived every frame, so leaving a zone or changing a valve cannot
+    // leave a stale surfing bonus on a player.
+    for (const actor of actors) {
+      const player = actor.player;
+      if (!player) continue;
+      player.currentFlowX = 0;
+      player.currentFlowY = 0;
+      player.currentSurfMultiplier = 1;
+    }
+
     for (const current of this.config.currents ?? []) {
       if (!this.#conditionMet(current.when)) continue;
       for (const actor of actors) {
@@ -677,6 +1013,11 @@ export class PuzzleSystem {
         if (!overlaps) continue;
         player.vx = Math.max(-300, Math.min(300, player.vx + (current.vx ?? 0) * dt));
         player.vy = Math.max(-260, Math.min(260, player.vy + (current.vy ?? 0) * dt));
+        if (current.surfMultiplier > 1) {
+          player.currentFlowX += current.vx ?? 0;
+          player.currentFlowY += current.vy ?? 0;
+          player.currentSurfMultiplier = Math.max(player.currentSurfMultiplier, current.surfMultiplier);
+        }
       }
       for (const item of this.devices.filter(device => device.pushable)) {
         if (this.#unmetRequirement(item)) continue;
@@ -687,6 +1028,42 @@ export class PuzzleSystem {
         const bounds = item.bounds ?? { minX: item.x - 280, maxX: item.x + 420, minY: item.y - 100, maxY: item.y + 100 };
         position.x = Math.max(bounds.minX, Math.min(bounds.maxX, position.x + (current.vx ?? 0) * dt));
         position.y = Math.max(bounds.minY, Math.min(bounds.maxY, position.y + (current.vy ?? 0) * dt));
+        this.#syncObjectState(item);
+      }
+    }
+  }
+
+  #applyMagneticFields(dt) {
+    for (const field of this.magneticFields ?? []) {
+      if (!this.#conditionMet(field.when)) continue;
+      const polarity = this.states.get(field.controllerDeviceId);
+      if (polarity !== 1 && polarity !== 2) continue;
+
+      for (const id of field.objectIds) {
+        const item = this.deviceById.get(id);
+        if (!item || this.#unmetRequirement(item)) continue;
+        const position = this.objectPositions.get(id);
+        if (!position) continue;
+
+        const dx = position.x - field.x;
+        const dy = position.y - field.y;
+        const distanceToField = Math.hypot(dx, dy);
+        if (distanceToField <= 1 || distanceToField >= field.radius) continue;
+
+        const falloff = 1 - distanceToField / field.radius;
+        const travel = field.strength * falloff * dt;
+        const direction = polarity === 1 ? -1 : 1;
+        const amount = polarity === 1
+          ? Math.min(travel, Math.max(0, distanceToField - (field.stopRadius ?? 18)))
+          : travel;
+        if (amount <= 0) continue;
+
+        const bounds = item.bounds ?? {
+          minX: item.x - 280, maxX: item.x + 420,
+          minY: item.y - 100, maxY: item.y + 100
+        };
+        position.x = Math.max(bounds.minX, Math.min(bounds.maxX, position.x + dx / distanceToField * amount * direction));
+        position.y = Math.max(bounds.minY, Math.min(bounds.maxY, position.y + dy / distanceToField * amount * direction));
         this.#syncObjectState(item);
       }
     }
@@ -733,7 +1110,7 @@ export class PuzzleSystem {
 
   serialize() {
     if (!this.config) return null;
-    return { id: this.config.id, states: Object.fromEntries(this.states), objects: Object.fromEntries([...this.objectPositions].map(([id, position]) => [id, { ...position }])), phases: Object.fromEntries(this.phaseTimes), plateHoldTimes: Object.fromEntries(this.plateHoldTimes), sequenceProgress: this.sequenceProgress, completed: this.completed };
+    return { id: this.config.id, states: Object.fromEntries(this.states), objects: Object.fromEntries([...this.objectPositions].map(([id, position]) => [id, { ...position }])), phases: Object.fromEntries(this.phaseTimes), plateHoldTimes: Object.fromEntries(this.plateHoldTimes), companions: Object.fromEntries(this.companions.map(companion => [companion.id, { x: companion.x, y: companion.y, mode: companion.mode, taskIndex: companion.taskIndex, ownerIndex: companion.ownerIndex ?? 0, waitX: companion.waitX ?? companion.x, waitY: companion.waitY ?? companion.y }])), sequenceProgress: this.sequenceProgress, completed: this.completed };
   }
 
   validateSnapshot(snapshot) {
@@ -746,7 +1123,7 @@ export class PuzzleSystem {
     const keys = Object.keys(snapshot.states);
     const missing = [...expected.keys()].filter(id => !Object.hasOwn(snapshot.states, id));
     if (keys.some(id => !expected.has(id) || !validState(expected.get(id), snapshot.states[id])) ||
-        missing.some(id => !expected.get(id).external)) {
+        missing.some(id => !expected.get(id).external && !expected.get(id).optionalOnRestore)) {
       throw new TypeError('Saved puzzle devices do not match the active level');
     }
     const phaseDefinitions = this.config.phases ?? [];
@@ -755,22 +1132,51 @@ export class PuzzleSystem {
         phaseDefinitions.some(phase => !Number.isFinite(snapshot.phases?.[phase.id]) || snapshot.phases[phase.id] < 0 || snapshot.phases[phase.id] >= phase.periodMs) ||
         (!phaseDefinitions.length && phaseKeys.length > 0)) throw new TypeError('Saved puzzle phases do not match the active level');
     const pushables = this.devices.filter(item => item.pushable);
-    if (!snapshot.objects || typeof snapshot.objects !== 'object' || Object.keys(snapshot.objects).length !== pushables.length ||
+    const objectKeys = Object.keys(snapshot.objects ?? {});
+    if (!snapshot.objects || typeof snapshot.objects !== 'object' ||
+        objectKeys.some(id => !pushables.some(item => item.id === id)) ||
         pushables.some(item => {
-          const position = snapshot.objects[item.id], bounds = item.bounds ?? { minX: item.x - 280, maxX: item.x + 420, minY: item.y - 100, maxY: item.y + 100 };
-          return !position || !Number.isFinite(position.x) || !Number.isFinite(position.y) || position.x < bounds.minX || position.x > bounds.maxX || position.y < bounds.minY || position.y > bounds.maxY;
+          const position = snapshot.objects[item.id];
+          if (!position) return !item.optionalOnRestore;
+          const bounds = item.bounds ?? { minX: item.x - 280, maxX: item.x + 420, minY: item.y - 100, maxY: item.y + 100 };
+          return !Number.isFinite(position.x) || !Number.isFinite(position.y) ||
+            position.x < bounds.minX || position.x > bounds.maxX ||
+            position.y < bounds.minY || position.y > bounds.maxY;
         })) throw new TypeError('Saved movable puzzle objects do not match the active level');
     const plates = this.devices.filter(item => item.type === 'plate');
     const holdTimes = snapshot.plateHoldTimes;
+    const holdTimeKeys = Object.keys(holdTimes ?? {});
     if (holdTimes != null && (typeof holdTimes !== 'object' || Array.isArray(holdTimes) ||
-        Object.keys(holdTimes).length !== plates.length ||
-        plates.some(plate => !Number.isFinite(holdTimes[plate.id]) || holdTimes[plate.id] < 0 || holdTimes[plate.id] > (plate.holdMs ?? 0)))) {
+        holdTimeKeys.some(id => !plates.some(plate => plate.id === id)) ||
+        plates.some(plate => {
+          const elapsed = holdTimes[plate.id];
+          if (elapsed == null) return !plate.optionalOnRestore;
+          return !Number.isFinite(elapsed) || elapsed < 0 || elapsed > (plate.holdMs ?? 0);
+        }))) {
       throw new TypeError('Saved pressure plate timers do not match the active level');
     }
-    if (holdTimes != null && plates.some(plate => snapshot.states[plate.id] === true && holdTimes[plate.id] < (plate.holdMs ?? 0))) {
+    if (holdTimes != null && plates.some(plate =>
+      snapshot.states[plate.id] === true && (holdTimes[plate.id] ?? 0) < (plate.holdMs ?? 0)
+    )) {
       throw new TypeError('Saved pressure plate activation is inconsistent with its dwell timer');
     }
-    const solved = (this.config.required ?? []).every(item => missing.includes(item.deviceId) || snapshot.states[item.deviceId] === item.value);
+    const companionData = snapshot.companions ?? {};
+    if (typeof companionData !== 'object' || Array.isArray(companionData) || Object.keys(companionData).some(id => !this.companions.some(companion => companion.id === id)) || this.companions.some(companion => {
+      const saved = companionData[companion.id];
+      if (!saved) return false;
+      return !Number.isFinite(saved.x) || !Number.isFinite(saved.y) || !['follow','wait','assist'].includes(saved.mode) ||
+        !Number.isInteger(saved.taskIndex) || saved.taskIndex < 0 || saved.taskIndex > companion.tasks.length ||
+        !Number.isInteger(saved.ownerIndex ?? 0) || (saved.ownerIndex ?? 0) < 0 || (saved.ownerIndex ?? 0) > 1 ||
+        saved.x < companion.bounds.minX || saved.x > companion.bounds.maxX || saved.y < companion.bounds.minY || saved.y > companion.bounds.maxY ||
+        !Number.isFinite(saved.waitX ?? saved.x) || !Number.isFinite(saved.waitY ?? saved.y) ||
+        (saved.waitX ?? saved.x) < companion.bounds.minX || (saved.waitX ?? saved.x) > companion.bounds.maxX ||
+        (saved.waitY ?? saved.y) < companion.bounds.minY || (saved.waitY ?? saved.y) > companion.bounds.maxY;
+    })) throw new TypeError('Saved companion states do not match the active level');
+    const solved = (this.config.required ?? []).every(item => {
+      if (!missing.includes(item.deviceId)) return snapshot.states[item.deviceId] === item.value;
+      const missingDevice = expected.get(item.deviceId);
+      return missingDevice?.external === true || snapshot.completed === true;
+    });
     if (snapshot.completed !== solved) throw new TypeError('Saved puzzle completion state is inconsistent');
     const order = this.config.sequence ?? [];
     if (order.some((id, index) => snapshot.states[id] !== (index < snapshot.sequenceProgress))) {
@@ -781,10 +1187,21 @@ export class PuzzleSystem {
 
   restore(snapshot) {
     this.validateSnapshot(snapshot);
-    this.states = new Map(this.devices.map(item => [item.id, Object.hasOwn(snapshot.states, item.id) ? snapshot.states[item.id] : false]));
-    this.objectPositions = new Map(Object.entries(snapshot.objects ?? {}).map(([id, position]) => [id, { ...position }]));
+    this.states = new Map(this.devices.map(item => [item.id,
+      Object.hasOwn(snapshot.states, item.id) ? snapshot.states[item.id] : defaultDeviceState(item)
+    ]));
+    this.objectPositions = new Map(this.devices.filter(item => item.pushable).map(item => [
+      item.id, snapshot.objects?.[item.id] ? { ...snapshot.objects[item.id] } : { x: item.x, y: item.y }
+    ]));
     this.phaseTimes = new Map((this.config.phases ?? []).map(phase => [phase.id, snapshot.phases?.[phase.id] ?? phase.offsetMs ?? 0]));
     this.plateHoldTimes = new Map(this.devices.filter(item => item.type === 'plate').map(plate => [plate.id, snapshot.plateHoldTimes?.[plate.id] ?? 0]));
+    for (const companion of this.companions) {
+      const saved = snapshot.companions?.[companion.id];
+      companion.x = saved?.x ?? companion.x; companion.y = saved?.y ?? companion.y;
+      companion.mode = saved?.mode ?? 'follow'; companion.taskIndex = saved?.taskIndex ?? 0; companion.ownerIndex = saved?.ownerIndex ?? 0;
+      if (!saved) { companion.x = companion.recovery.x; companion.y = companion.recovery.y; companion.taskIndex = 0; companion.ownerIndex = 0; }
+      companion.waitX = saved?.waitX ?? companion.x; companion.waitY = saved?.waitY ?? companion.y;
+    }
     this.sequenceProgress = snapshot.sequenceProgress;
     this.completed = snapshot.completed;
     return true;
@@ -820,6 +1237,46 @@ export class PuzzleSystem {
       }
       ctx.restore();
     }
+    for (const field of this.magneticFields ?? []) {
+      const polarity = this.states.get(field.controllerDeviceId) ?? 0;
+      const conditionActive = this.#conditionMet(field.when);
+      const active = conditionActive && (polarity === 1 || polarity === 2);
+      const color = polarity === 1 ? '#77dfff' : polarity === 2 ? '#ffb36b' : '#9aafbd';
+      ctx.save();
+      ctx.globalAlpha = active ? 0.24 : 0.08;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = active ? 3 : 2;
+      ctx.setLineDash([12, 9]);
+      ctx.beginPath();
+      ctx.arc(field.x, field.y, field.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (active) {
+        for (let index = 0; index < 8; index += 1) {
+          const angle = index * Math.PI / 4;
+          const inward = polarity === 1;
+          const startRadius = field.radius * (inward ? 0.9 : 0.68);
+          const endRadius = field.radius * (inward ? 0.68 : 0.9);
+          const startX = field.x + Math.cos(angle) * startRadius;
+          const startY = field.y + Math.sin(angle) * startRadius;
+          const endX = field.x + Math.cos(angle) * endRadius;
+          const endY = field.y + Math.sin(angle) * endRadius;
+          ctx.beginPath();
+          ctx.moveTo(startX, startY);
+          ctx.lineTo(endX, endY);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = active ? 0.88 : 0.42;
+      ctx.fillStyle = color;
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        !conditionActive || polarity === 0 ? 'MAGNETIC FIELD OFF' : polarity === 1 ? 'ATTRACT' : 'REPEL',
+        field.x, field.y - field.radius - 12
+      );
+      ctx.restore();
+    }
     for (const phase of this.config.phases ?? []) {
       const active = this.#phaseActive(phase.id);
       const x = phase.x ?? 0, y = phase.y ?? 0;
@@ -829,6 +1286,12 @@ export class PuzzleSystem {
       ctx.globalAlpha = 0.28; ctx.fillRect(x - 54, y + 7, 108, 4);
       ctx.globalAlpha = 0.9; ctx.fillRect(x - 54, y + 7, 108 * ((this.phaseTimes.get(phase.id) ?? 0) / phase.periodMs), 4);
       ctx.restore();
+    }
+    for (const companion of this.companions) {
+      ctx.save(); ctx.translate(companion.x, companion.y); ctx.fillStyle = '#b7ffd7'; ctx.strokeStyle = '#e6fff2'; ctx.lineWidth = 2; ctx.shadowColor = '#78f0bd'; ctx.shadowBlur = 14;
+      ctx.beginPath(); ctx.ellipse(0, 0, 18, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-25, -8); ctx.lineTo(-25, 8); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#163d38'; ctx.beginPath(); ctx.arc(8, -3, 2, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     }
     for (const school of this.schools) {
       ctx.save(); ctx.translate(school.x, school.y); ctx.fillStyle = '#baf7ff'; ctx.shadowColor = '#71eaff'; ctx.shadowBlur = 12;
@@ -880,7 +1343,7 @@ export class PuzzleSystem {
     for (const item of this.devices) {
       if (!this.#visible(item)) continue;
       const state = this.states.get(item.id), position = this.#position(item);
-      const active = state === true || (typeof state === 'number' && state === (item.target ?? 1));
+      const active = state === true || (item.type === 'polarity' ? state !== 0 : (typeof state === 'number' && state === (item.target ?? 1)));
       const sequenceIndex = this.config.sequence?.indexOf(item.id) ?? -1;
       const waitingForSequence = sequenceIndex >= 0 && sequenceIndex === this.sequenceProgress && !active;
       const color = active ? '#8df4c7' : '#f5c879';
@@ -895,7 +1358,13 @@ export class PuzzleSystem {
         ctx.beginPath(); ctx.arc(0, 0, 29 + Math.sin(this.elapsedMs / 180) * 3, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
       }
-      if (livingReef && item.id === 'bubble-vent') {
+      if (item.type === 'polarity') {
+        drawMagneticCoil(ctx, state, this.elapsedMs);
+      } else if (item.magnetic && item.type === 'move') {
+        drawMagneticRelic(ctx, active, this.elapsedMs);
+      } else if (item.resonant && item.type === 'move') {
+        drawResonantCrystal(ctx, active, this.elapsedMs);
+      } else if (livingReef && item.id === 'bubble-vent') {
         drawBubbleGeyser(ctx, active, this.elapsedMs);
       } else if (livingReef) {
         drawCoralBloom(ctx, item, active, this.elapsedMs);
@@ -948,6 +1417,7 @@ export class PuzzleSystem {
       const occupancy = this.plateOccupancy.get(item.id);
       const glyph = item.type === 'plate' && occupancy ? `${Math.min(occupancy.count, 9)}/${occupancy.required}` :
         sequenceIndex >= 0 ? (active ? '✓' : String(sequenceIndex + 1)) :
+        item.type === 'polarity' ? (state === 1 ? '+' : state === 2 ? '−' : '○') :
         item.type === 'rotate' || item.type === 'move' ? String(state + 1) : active ? '✓' : '○';
       if (!livingReef && this.config.id !== 'heart-of-the-reef') ctx.fillText(glyph, 0, 1);
       ctx.fillStyle = '#f2fbff'; ctx.font = '11px system-ui, sans-serif';
@@ -955,10 +1425,37 @@ export class PuzzleSystem {
       ctx.fillText(item.label, 0, hasCustomIcon ? -48 : -31);
       ctx.restore();
     }
+    for (const trace of this.echoTraces) {
+      const alpha = Math.min(1, trace.remainingMs / 700);
+      const color = trace.signature === 'ring' ? '#c7a9ff' :
+        trace.signature === 'damped' ? '#91a2b1' :
+        trace.signature === 'relay' ? '#8df4d5' : '#a9efff';
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = trace.signature === 'relay' ? 4 : 2;
+      ctx.setLineDash(trace.signature === 'ring' ? [4, 6] : trace.signature === 'damped' ? [2, 7] : []);
+      ctx.beginPath();
+      ctx.moveTo(trace.x1, trace.y1);
+      ctx.lineTo(trace.x2, trace.y2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(trace.x2, trace.y2, trace.signature === 'ring' ? 13 : 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (this.nearbyCompanion) {
+      const labels = { follow: 'WAIT', wait: 'ASSIST', assist: 'FOLLOW' };
+      ctx.save(); ctx.fillStyle = '#e8fff3'; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(`E  COMMAND: ${labels[this.nearbyCompanion.mode] ?? 'FOLLOW'}`, this.nearbyCompanion.x, this.nearbyCompanion.y - 34); ctx.restore();
+    }
     if (!this.completed && this.nearby && this.#visible(this.nearby)) {
       const position = this.#position(this.nearby);
       ctx.save(); ctx.fillStyle = '#f5fbff'; ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(this.nearby.pushable ? 'SWIM TO PUSH' : 'E  INTERACT', position.x, position.y - 52); ctx.restore();
+      const prompt = this.nearby.pushable ? 'SWIM TO PUSH' :
+        this.nearby.type === 'polarity' ? 'E  CHANGE POLARITY' : 'E  INTERACT';
+      ctx.fillText(prompt, position.x, position.y - 52); ctx.restore();
     }
   }
 }

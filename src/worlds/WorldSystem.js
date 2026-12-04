@@ -44,6 +44,20 @@ export class WorldSystem {
     // Slot 0 is the main player; slot 1 exists only in local co-op (see setCoop).
     this.slots = [this.#createSlot(player, null, powerUps, 0)];
     this.playerCombatant = this.slots[0].combatant;
+    // Reuse frame data structures to avoid per-frame array/object churn.
+    this.puzzleActors = [];
+    this.combatPlayers = [];
+    this.projectileBuffer = [];
+    this.encounterWorld = {
+      player: this.playerCombatant, players: this.combatPlayers,
+      platforms: [], playerProjectiles: this.projectileBuffer,
+      gravity: PHYSICS.gravity, bounds: { w: 0, h: 0 }, bossVulnerable: false
+    };
+    this.puzzleGateLevel = null;
+    this.puzzleGateStates = new Map();
+    this.puzzleGatePlatforms = new Map();
+    this.lightMirrorStates = null;
+    this.#refreshSlotCaches();
     this.unsubscribers = [
       events.on('enemy.defeated', () => this.score.addScore(TUNING.enemyDefeatScore)),
       events.on('enemy.stomped', event => {
@@ -81,6 +95,15 @@ export class WorldSystem {
     return slot;
   }
 
+  #refreshSlotCaches() {
+    this.puzzleActors.length = 0;
+    this.combatPlayers.length = 0;
+    for (const slot of this.slots) {
+      this.puzzleActors.push({ index: slot.index, player: slot.player, input: slot.input });
+      this.combatPlayers.push(slot.combatant);
+    }
+  }
+
   /** Every active player, in slot order (one in single player, two in co-op). */
   get players() { return this.slots.map(slot => slot.player); }
   get coopActive() { return this.slots.length > 1; }
@@ -89,6 +112,7 @@ export class WorldSystem {
   setCoop(coop) {
     this.slots.length = 1;
     if (coop) this.slots.push(this.#createSlot(coop.player, coop.input, coop.powerUps ?? null, 1));
+    this.#refreshSlotCaches();
     if (this.level) this.alignCoop();
   }
 
@@ -101,7 +125,7 @@ export class WorldSystem {
       player.y = lead.y; player.vx = 0; player.vy = 0; player.grounded = lead.grounded;
       player.alive = true; player.shootWasDown = false; player.projectiles?.clear?.();
       if (this.level) player.physics.gravity = this.level.gravity;
-      player.physics.resetTransientState?.();
+      player.physics.resetTransientState?.(player);
       player.setInvulnerable(TUNING.levelStartInvulnerableMs);
       slot.fall = 0;
     }
@@ -124,26 +148,29 @@ export class WorldSystem {
   /** Add or remove solid terrain gates as their authored puzzle conditions change. */
   #syncPuzzleGates() {
     if (!this.level) return;
-    const platforms = this.level.platforms;
     const gates = this.level.puzzle?.gates ?? [];
-
-    for (let index = platforms.length - 1; index >= 0; index -= 1) {
-      const platform = platforms[index];
-      if (!platform.puzzleGateId) continue;
-      const gate = gates.find(item => item.id === platform.puzzleGateId);
-      const open = Boolean(gate?.when) && this.puzzles.states.get(gate.when.deviceId) === gate.when.value;
-      if (!gate || open) platforms.splice(index, 1);
+    if (this.puzzleGateLevel !== this.level) {
+      this.puzzleGateLevel = this.level;
+      this.puzzleGateStates.clear();
+      this.puzzleGatePlatforms.clear();
+      for (const gate of gates) {
+        this.puzzleGatePlatforms.set(gate.id, {
+          id: `puzzle-gate-${gate.id}`, puzzleGateId: gate.id,
+          x: gate.x, y: gate.y, w: gate.w, h: gate.h, oneWay: false
+        });
+      }
     }
 
+    const platforms = this.level.platforms;
     for (const gate of gates) {
       const open = Boolean(gate.when) && this.puzzles.states.get(gate.when.deviceId) === gate.when.value;
-      if (open || platforms.some(platform => platform.puzzleGateId === gate.id)) continue;
-      platforms.push({
-        id: `puzzle-gate-${gate.id}`,
-        puzzleGateId: gate.id,
-        x: gate.x, y: gate.y, w: gate.w, h: gate.h,
-        oneWay: false
-      });
+      if (this.puzzleGateStates.get(gate.id) === open) continue;
+      const platform = this.puzzleGatePlatforms.get(gate.id);
+      if (!platform) continue;
+      const index = platforms.indexOf(platform);
+      if (open && index >= 0) platforms.splice(index, 1);
+      else if (!open && index < 0) platforms.push(platform);
+      this.puzzleGateStates.set(gate.id, open);
     }
   }
 
@@ -164,7 +191,7 @@ export class WorldSystem {
     player.y = floor ? floor.y - player.height : level.start.y;
     player.vx = 0; player.vy = 0;
     player.grounded = Boolean(floor);
-    player.physics.resetTransientState?.();
+    player.physics.resetTransientState?.(player);
     player.setInvulnerable(invulnerableMs);
     slot.fall = freezeMs;
   }
@@ -176,7 +203,7 @@ export class WorldSystem {
     const { player } = slot;
     player.x = partner.player.x; player.y = partner.player.y;
     player.vx = 0; player.vy = 0; player.grounded = true;
-    player.physics.resetTransientState?.();
+    player.physics.resetTransientState?.(player);
     player.setInvulnerable(TUNING.voidFall.invulnerableMs);
     slot.fall = TUNING.voidFall.freezeMs;
   }
@@ -198,6 +225,7 @@ export class WorldSystem {
     this.puzzles.start(level.puzzle ?? null);
     this.#syncPuzzleGates();
     this.lightBeams.configure(level.puzzle?.lightNetwork ?? null, level.platforms);
+    this.lightMirrorStates = null;
     this.collectibleState = new Set();
     this.completed = false;
     this.bossEncounterStarted = false;
@@ -219,7 +247,7 @@ export class WorldSystem {
       player.jumpScale = 1;
       player.activePowerUp = null;
       player.protectionHits = 0;
-      player.physics.resetTransientState?.();
+      player.physics.resetTransientState?.(player);
       player.x = level.start.x + slot.index * COOP_SPAWN_SPACING;
       player.y = level.start.y - (player.height - 43);
       player.vx = 0;
@@ -228,7 +256,7 @@ export class WorldSystem {
       player.alive = true;
       player.projectiles.clear();
       player.physics.gravity = level.gravity;
-      player.physics.resetTransientState?.();
+      player.physics.resetTransientState?.(player);
       player.setInvulnerable(TUNING.levelStartInvulnerableMs);
       slot.fall = 0;
     }
@@ -260,16 +288,20 @@ export class WorldSystem {
     this.slots[0].input = input;
     for (const slot of this.slots) this.#movePlayer(slot, dt, level);
     // The camera follows whoever is furthest ahead; in co-op the others are kept on screen.
-    const lead = this.slots.reduce((best, slot) => (slot.player.x > best.x ? slot.player : best), this.slots[0].player);
+    let lead = this.slots[0].player;
+    for (let index = 1; index < this.slots.length; index += 1) {
+      if (this.slots[index].player.x > lead.x) lead = this.slots[index].player;
+    }
     this.cameraX = Math.max(0, Math.min(level.width - GAME_CONFIG.canvas.width,
       lead.x - GAME_CONFIG.canvas.width * TUNING.cameraLead));
     state.gameplay.cameraX = this.cameraX;
     // Campaign levels are side-scrolling and have no vertical traversal; keep the ground near the viewport bottom.
     this.cameraY = 0;
     if (this.coopActive) this.#keepPlayersOnScreen();
-    this.puzzles.update(dt, this.slots.map(slot => ({ index: slot.index, player: slot.player, input: slot.input })));
+    for (let index = 0; index < this.slots.length; index += 1) this.puzzleActors[index].input = this.slots[index].input;
+    this.puzzles.update(dt, this.puzzleActors);
     this.#syncPuzzleGates();
-    const lightResult = this.lightBeams.update(this.puzzles.states);
+    const lightResult = this.#updateLightBeams();
     for (const receiver of lightResult.receivers) this.puzzles.setExternalState(receiver.id, receiver.active);
 
     // The boss encounter begins only when a player reaches the arena boundary.
@@ -285,15 +317,14 @@ export class WorldSystem {
       this.events.emit('boss.started', { bossId: level.boss.id, world: level.boss.world });
     }
 
-    const world = {
-      player: this.playerCombatant,
-      players: this.slots.map(slot => slot.combatant),
-      platforms: level.platforms,
-      playerProjectiles: this.#playerProjectiles(),
-      gravity: level.gravity,
-      bounds: { w: level.width, h: level.height },
-      bossVulnerable: this.puzzles.isBossVulnerable()
-    };
+    const world = this.encounterWorld;
+    world.player = this.playerCombatant;
+    world.platforms = level.platforms;
+    world.playerProjectiles = this.#playerProjectiles();
+    world.gravity = level.gravity;
+    world.bounds.w = level.width;
+    world.bounds.h = level.height;
+    world.bossVulnerable = this.puzzles.isBossVulnerable();
     this.encounters.updateEnemies(dt, world);
     if (level.boss) this.encounters.updateBoss(dt, world);
 
@@ -354,7 +385,30 @@ export class WorldSystem {
 
   #playerProjectiles() {
     if (this.slots.length === 1) return this.player.projectiles.items;
-    return this.slots.flatMap(slot => slot.player.projectiles.items);
+    const projectiles = this.projectileBuffer;
+    projectiles.length = 0;
+    for (const slot of this.slots) {
+      for (const projectile of slot.player.projectiles.items) projectiles.push(projectile);
+    }
+    return projectiles;
+  }
+
+  #updateLightBeams() {
+    const mirrors = this.lightBeams.network?.mirrors ?? [];
+    let changed = this.lightMirrorStates === null || this.lightMirrorStates.length !== mirrors.length;
+    if (!changed) {
+      for (let index = 0; index < mirrors.length; index += 1) {
+        if (this.lightMirrorStates[index] !== this.puzzles.states.get(mirrors[index].deviceId)) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (!changed) return this.lightBeams.result;
+
+    const result = this.lightBeams.update(this.puzzles.states);
+    this.lightMirrorStates = mirrors.map(mirror => this.puzzles.states.get(mirror.deviceId));
+    return result;
   }
 
   // Authored hazards deal ordinary combat damage through the shared event bus.
@@ -527,7 +581,8 @@ export class WorldSystem {
     if (snapshot.puzzle) this.puzzles.restore(snapshot.puzzle);
     this.#syncPuzzleGates();
     this.lightBeams.configure(level.puzzle?.lightNetwork ?? null, level.platforms);
-    const lightResult = this.lightBeams.update(this.puzzles.states);
+    this.lightMirrorStates = null;
+    const lightResult = this.#updateLightBeams();
     for (const receiver of lightResult.receivers) this.puzzles.setExternalState(receiver.id, receiver.active);
     this.elapsed = snapshot.elapsed;
     this.cameraX = Math.max(0, Math.min(level.width - GAME_CONFIG.canvas.width, snapshot.cameraX));
@@ -540,7 +595,7 @@ export class WorldSystem {
     this.state.gameplay.cameraX = this.cameraX;
     this.state.gameplay.paused = false;
     this.player.physics.gravity = level.gravity;
-    this.player.physics.resetTransientState?.();
+    this.player.physics.resetTransientState?.(this.player);
     this.player.alive = true;
     this.player.invulnerabilityMs = 0;
     this.player.shootWasDown = false;

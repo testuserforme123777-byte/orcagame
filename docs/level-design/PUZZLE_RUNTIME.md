@@ -14,16 +14,20 @@ Interactions trigger once per key press. Hold/release is tracked separately per 
 ## Runtime architecture
 
 - `src/worlds/puzzle-data.js` defines per-level devices, required states, sequences, currents, light paths and scripted creature routes.
-- `src/worlds/PuzzleSystem.js` owns interaction range, device state, sequence logic, sonar reveal, current forces, glowfish route movement, external receiver state, visual feedback, and state validation.
+- `src/worlds/PuzzleSystem.js` owns interaction range, device state, sequence logic, sonar reveal, current forces, magnetic polarity/field forces, glowfish route movement, creature companion commands, external receiver state, visual feedback, and state validation. Zone 3 adds bounded acoustic surface responses, absorbing-wall occlusion, resonant relay routing and timed visual echo traces while retaining the existing hidden-device reveal. Zone 4 adds bounded follow/wait/assist companions with explicit activate-task allowlists, command ownership, safe-distance recovery and snapshot persistence. Obstacle-aware navigation and species-specific behaviour remain pending.
 - `src/worlds/LightBeamSystem.js` traces data-authored sources through state-oriented mirrors, solid platform rectangles and receivers. Traces are deterministic and derived from current puzzle state.
 - `src/worlds/LightBeamSystem.js` traces data-authored light sources through state-oriented mirrors, solid platform rectangles and receivers. Traces are deterministic and derived from current puzzle state.
 - `src/worlds/WorldSystem.js` starts/resets the puzzle and light network with the level, updates both each simulation step, gates boss spawning and level completion, and serializes puzzle state.
-- `src/worlds/LevelRenderer.js` renders devices, beam segments, current arrows, glowfish, a sealed exit, and the objective/progress HUD.
+- `src/worlds/LevelRenderer.js` renders devices, beam segments, current arrows, magnetic coil/field/relic feedback, glowfish, a sealed exit, and the objective/progress HUD.
 - `src/worlds/levels.js` uses each authored 4,800px layout directly for all 21 regular campaign levels; there is no remaining legacy expansion path for the main campaign.
 
 Levels 10–21 now have data-authored puzzle definitions and use their individual 4,800px layouts directly.
 
-Puzzle state is included in world save snapshots. Snapshot validation checks the puzzle ID, device IDs/types, state values, sequence progress and completion consistency. A legacy save without a puzzle field starts the new puzzle in its initial state; it cannot complete the level until the new objective is solved.
+Puzzle state is included in world save snapshots. Snapshot validation checks the puzzle ID, device IDs/types, state values, sequence progress and completion consistency. A legacy save without a puzzle field starts the new puzzle in its initial state; it cannot complete the level until the new objective is solved. New optional magnetic devices, objects and plates use explicit restore defaults so saves made before the Zone 2 addition remain loadable; unfinished saves remain unfinished, and already-completed saves stay completed.
+
+## Creature cooperation — Zone 4
+
+Levels 10–12 can author one companion each. Interact near the creature to cycle follow → wait → assist. Assist moves only toward the next authored activate-device task, checks that device's prerequisites and sequence gate, and emits the same device-changed event as player interaction. The companion follows its owning player, stays inside authored bounds, and returns to its recovery point if separation exceeds its configured limit. Companion mode, position, task index and owner are saved; older snapshots without companion data initialize at the authored spawn in follow mode. Companion assistance is optional: the existing required puzzle chain remains player-solvable. Navigation currently uses direct bounded movement; obstacle avoidance/pathfinding and deeper species-specific behaviours are not implemented.
 
 ## Implemented level mechanics
 
@@ -32,12 +36,12 @@ Puzzle state is included in world save snapshots. Snapshot validation checks the
 | 1 — The Living Reef | Five persistent coral/shell/anemone activators gate the reef exit. |
 | 2 — Anemone Gardens | Three anemones must be activated in order; a scripted glowfish school advances along the route; the lantern unlocks after the sequence. |
 | 3 — Heart of the Reef | Three independently activated reef hearts gate the boss arena and exit. |
-| 4 — Forgotten Entrance | Three rotatable mirrors redirect independent light sources into three receivers; solid platform geometry blocks rays, and the exit opens only when all three receivers are lit at the target orientations. |
-| 5 — Flooded Archives | Three sluice toggles enable directional current zones; currents carry a pushable stone weight into a linked pressure cradle. The lift/exit requires both the final weight stop and the cradle sensor. |
-| 6 — Colossus Sanctuary | A swim-pushable weight must rest on its linked pressure plate; a traced observatory mirror must light the Colossus prism alongside two engine valves to complete the boss gate. |
-| 7 — Echo Caverns | Q sonar reveals nearby hidden receivers; each receiver can then be activated and its state persists. |
-| 8 — Vent Labyrinth | Rotatable baffles and a crystal regulator enable directional current zones; the target orientations gate the exit. |
-| 9 — Rift Below | Three persistent anchors gate the boss arena and exit. |
+| 4 — Forgotten Entrance | A polarity coil attracts a marked iron relic into its linked forecourt cradle; that cradle unlocks the first mirror. Three rotatable mirrors then redirect independent light sources into three receivers; solid platforms occlude rays. |
+| 5 — Flooded Archives | Opening the west current valve enables a repelling field that moves a marked iron relic into its linked cradle; this unlocks the east waterwheel sluice. Existing currents then help carry the separate stone weight into its pressure cradle. |
+| 6 — Colossus Sanctuary | A magnetic core is attracted into a western cradle; this unlocks a separate repeller that carries it to an eastern cradle. The eastern cradle unlocks the observatory mirror, which must light the Colossus prism alongside the sanctuary weight plate and two engine valves. |
+| 7 — Echo Caverns | Existing Q reveal is extended with sharp stone and resonant hollow signatures; a movable crystal relays sonar around an absorbing-rock dead zone to linked receivers. |
+| 8 — Vent Labyrinth | Acoustic surface signatures help map hidden vent channels; the existing baffles, regulator and periodic phases route the three vent lanes. |
+| 9 — Rift Below | A resonant crystal relays sonar beneath the absorbing wall to reveal the hidden Current Anchor; all three persistent anchors still gate the boss arena and exit. |
 | 10 — Tangled Forest | A root-bud sequence, rotatable kelp fan and conditional current route open the forest gate. |
 | 11 — Spore Gardens | Three ordered spore bells, a crosswind fan, frond toggle and scripted glowfish route wake the central bloom. |
 | 12 — Kelp Cathedral | Tide routing, a three-bell spore sequence and a linked seed-stone pressure cradle restore the root pillars and gate the Kelp Guardian. |
@@ -57,10 +61,11 @@ The following are real runtime behaviours:
 - Current zones apply directional acceleration to players and can also move configured pushable puzzle objects while those objects overlap an active volume.
 - Data-authored periodic phases advance deterministically, gate current conditions, show a world-space SURGE/QUIET indicator and persist elapsed phase time in puzzle snapshots.
 - Step-position objects change their world position when interacted with and their state is saved.
+- Magnetic coils use the existing Interact action to cycle off/attract/repel. A magnetic field moves only its explicitly listed, `magnetic: true` pushable objects, applies a bounded radial force with distance falloff, respects object bounds and device prerequisites, and updates linked pressure plates in the same simulation tick. The field controller state and object positions use the existing puzzle snapshot format.
 - Devices can declare exact state prerequisites on other devices; blocked interactions emit a contextual puzzle hint instead of changing state. Frozen Labyrinth uses this to require both mirrors before its hidden receiver, then the receiver before the final aurora mirror.
 - Levels 4, 6, 13, 15, 18, 19, 20 and 21 trace actual source rays through state-driven mirrors using vector reflection; platform rectangles occlude rays, and receiver activation is fed back into puzzle state so mirror orientation alone cannot satisfy the objective.
 - The glowfish school moves along a scripted route as the anemone sequence progresses.
-- Hidden sonar devices appear temporarily when a pulse reaches them.
+- Hidden sonar devices appear temporarily when a pulse reaches them. Acoustic surface data is capped at 64 surfaces per level, relay graphs at 16 relays with 8 receivers each, and live echo traces at 256 so repeated pulses cannot grow the render workload without bound.
 - After solving the main puzzle on boss levels 3, 6, 9, 12, 15, 18 and 21, sonar exposes the boss core for a short authored window. The HUD shows whether the core is exposed or shielded.
 - Puzzle completion prevents further interaction, so a solved mechanism cannot accidentally be undone.
 

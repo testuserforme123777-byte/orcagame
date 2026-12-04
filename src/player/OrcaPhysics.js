@@ -42,8 +42,14 @@ export class OrcaPhysics {
     this.jumpWasDown = false;
   }
 
-  resetTransientState() {
+  resetTransientState(orca = null) {
     this.jumpWasDown = false;
+    if (orca) {
+      orca.currentFlowX = 0;
+      orca.currentFlowY = 0;
+      orca.currentSurfMultiplier = 1;
+      orca.isSurfingCurrent = false;
+    }
   }
 
   update(orca, deltaTime, input, platforms = [], hooks = {}) {
@@ -56,13 +62,31 @@ export class OrcaPhysics {
     this.jumpWasDown = jump;
 
     const direction = (right ? 1 : 0) - (left ? 1 : 0);
+    const verticalDirection = (down ? 1 : 0) - (jump ? 1 : 0);
     if (direction) orca.facing = direction;
-    const targetVx = direction * this.moveSpeed * orca.sizeScale;
+
+    // Surf-enabled current fields provide a speed reward only when the player
+    // deliberately swims with the flow. Normal current forces still provide
+    // the underlying environmental push, and opposing input remains steerable.
+    const flowX = Number.isFinite(orca.currentFlowX) ? orca.currentFlowX : 0;
+    const flowY = Number.isFinite(orca.currentFlowY) ? orca.currentFlowY : 0;
+    const flowLength = Math.hypot(flowX, flowY);
+    const inputLength = Math.hypot(direction, verticalDirection);
+    const alignment = flowLength > 0 && inputLength > 0
+      ? (direction * flowX + verticalDirection * flowY) / (flowLength * inputLength)
+      : 0;
+    const configuredSurfMultiplier = Number.isFinite(orca.currentSurfMultiplier)
+      ? Math.max(1, Math.min(1.4, orca.currentSurfMultiplier))
+      : 1;
+    const surfMultiplier = alignment >= 0.5 ? configuredSurfMultiplier : 1;
+    orca.isSurfingCurrent = surfMultiplier > 1;
+
+    const targetVx = direction * this.moveSpeed * orca.sizeScale * surfMultiplier;
     orca.vx = approach(orca.vx, targetVx, this.acceleration * dt);
     if (!direction) orca.vx *= Math.exp(-this.waterDrag * dt);
 
-    const verticalDirection = (down ? 1 : 0) - (jump ? 1 : 0);
-    const targetVy = verticalDirection * this.swimSpeed * (verticalDirection < 0 ? orca.jumpScale : 1);
+    const targetVy = verticalDirection * this.swimSpeed *
+      (verticalDirection < 0 ? orca.jumpScale : 1) * surfMultiplier;
     orca.vy = approach(orca.vy, targetVy, this.swimAcceleration * dt);
     if (!verticalDirection) orca.vy *= Math.exp(-this.waterDrag * dt);
     if (jumpPressed) hooks.onJump?.();
