@@ -162,7 +162,10 @@ class LevelSevenPuzzle:
                 keys.add("remaining")
             if set(echo) != keys:
                 return False
-            surface = LevelSevenPuzzle._surface_by_id.get(echo.get("surface_id"))
+            surface_id = echo.get("surface_id")
+            if not isinstance(surface_id, str):
+                return False
+            surface = LevelSevenPuzzle._surface_by_id.get(surface_id)
             if surface is None:
                 return False
             signature = LevelSevenPuzzle.material_profiles[surface["material"]][0]
@@ -202,7 +205,10 @@ class LevelSevenPuzzle:
                 "target", "x1", "y1", "x2", "y2", "remaining",
             }:
                 return False
-            surface = LevelSevenPuzzle._surface_by_id.get(trace.get("surface_id"))
+            surface_id = trace.get("surface_id")
+            if not isinstance(surface_id, str):
+                return False
+            surface = LevelSevenPuzzle._surface_by_id.get(surface_id)
             if surface is None:
                 return False
             echo = {key: trace[key] for key in (
@@ -263,7 +269,10 @@ class LevelSevenPuzzle:
             return False
         if data["playback_wave"] is not None and (not waves or waves[-1] != data["playback_wave"]):
             return False
-        if data["last_replayed"] is not None and not valid_pulse(data["last_replayed"]):
+        if data["last_replayed"] is not None and (
+            not valid_pulse(data["last_replayed"])
+            or data["last_replayed"]["recorded_at"] > data["elapsed"] + 1e-6
+        ):
             return False
         if data["playback_index"] > 0 and data["last_replayed"] is None:
             return False
@@ -438,6 +447,7 @@ class LevelSevenPuzzle:
         else:
             self.last_hint = "Sonar sweep complete. No new beacon or chamber recording."
         self.audio_events.append(("pulse", 1.0))
+        self.audio_events = self.audio_events[-64:]
         return tuple(newly_revealed)
 
     def _blocked(self, origin: tuple[float, float], target: tuple[float, float], target_id: str) -> bool:
