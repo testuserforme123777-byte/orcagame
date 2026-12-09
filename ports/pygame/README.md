@@ -47,7 +47,7 @@ Regular enemies select the nearest active co-op diver. Stomp, contact and projec
 | 4 | Level 18 powered domes | Blocked: the source level has no `PUZZLE_LEVELS[18]` puzzle devices |
 | 5 | Level 19 | Partial: authored beam route (no general ray tracer); Norn's Shade (R record/stop, T replay) is solo, transient, not saved or co-op |
 | 6 | Level 21 | Implemented: player-indexed dawn/dusk plates auto-activate the cache in co-op; solo fallback is used only with fewer than two active player slots; fallback state persists and live occupancy resets on resume |
-| 7 | Level 7 acoustic memory | Implemented: bounded recordings, in-flight playback/waves, echo traces and cache-reveal timer persist in mid-level resume snapshots |
+| 7 | Level 7 acoustic memory | Implemented: four-pulse co-op buffer, ordered one-per-update replay, live/replayed traces, optional cache reveal/open flow, and validated mid-level snapshots for recordings, playback timing/waves, traces and reveal countdown |
 | 8 | Echo 1–7 | Partial: playable slices on the integrated `orca_game.bonus` rule engines with stop-based objects and simplified light/current routing |
 | 9 | 15 regular enemies | Source parity implemented: all 15 authored definitions, section-scaled spawn counts, patrol/hover and species attacks, projectile patterns, difficulty damage, co-op target selection, and call/pressure knockback; regression-covered |
 | 10 | 7 campaign guardians | Partial: five shared attack families; per-boss parity not accepted |
@@ -189,6 +189,16 @@ Open the reservoir sluice, then the west current valve. Set the archive magnetic
 ### Level 6 — Colossus Sanctuary
 
 Set the western coil to attract, then move the magnetic core into the western cradle. Set the eastern coil to repel (two E presses) and move the core into the eastern cradle. Rotate the observatory mirror twice to focus the lantern onto the Colossus prism. Open both pressure valves. When all eleven required states are complete, enter the guardian arena. Pulse **Q** to expose Ruin Colossus's rune core for 1.8 seconds, then fire seedshots while it is exposed.
+
+### Level 7 — Echo Caverns and optional Acoustic Memory
+
+Activate the three sonar-revealed Echo Caverns beacons and seat the resonant crystal in its relay notch to complete the required route. The Acoustic Memory Chamber is an optional secret in the eastern cavern; it is not part of the three-beacon objective.
+
+Inside the marked chamber (around x=2050–2710), press **Q** from up to four positions to record sonar pulses. The shared co-op recording buffer retains each pulse's world position and the diver who emitted it. Capture both the **STONE / SHARP** and **HOLLOW / RING** returns from positions separated by at least 220 world units. Then swim to the memory console near **(2380, 370)** and press **E** to replay the stored pulses in order. The expanding rings show each original pulse position; dashed echo lines distinguish replayed returns from live sonar traces. Press **E** again at the console to cancel playback without deleting the recordings.
+
+A successful replay reveals the hidden memory cache for nine seconds. Swim to the cache near **(2600, 360)** and press **E** to open it; replay never opens it automatically. The cache remains optional, including after the main Level 7 objective is complete.
+
+Mid-level resume snapshots preserve the bounded recording buffer, the pending replay sequence and timing, active wavefronts, live and replay echo traces, and the cache-reveal countdown. Resume validation checks the nested pulse/trace data before restoring it. One-shot sound cues are not replayed after loading.
 
 ### Level 10 — Tangled Forest
 
