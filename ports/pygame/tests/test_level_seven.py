@@ -181,3 +181,68 @@ def test_partner_sonar_is_attributed_as_player_two_in_game_runtime():
 
     assert game.puzzle.recording_count == 2
     assert [pulse["player_index"] for pulse in game.puzzle.recordings] == [0, 1]
+
+
+
+def test_recording_is_blocked_until_the_final_replay_wave_has_faded():
+    puzzle = LevelSevenPuzzle()
+    puzzle.sonar(player_at(2150, 315))
+    puzzle.sonar(player_at(2580, 315))
+    console = player_at(2380, 370)
+
+    puzzle.interact(console)
+    puzzle.update(0.0)
+    puzzle.update(puzzle.replay_interval)
+
+    assert puzzle.recording_count == 2
+    assert not puzzle.playback
+    assert puzzle.playback_active
+
+    puzzle.sonar(player_at(2380, 315))
+    assert puzzle.recording_count == 2
+
+    puzzle.update(1.25)
+    assert not puzzle.playback_active
+    assert "memory-cache" in puzzle.revealed
+    assert puzzle.cache_reveal_remaining == pytest.approx(puzzle.reveal_duration)
+
+
+def test_large_update_emits_only_one_recorded_pulse_per_update():
+    puzzle = LevelSevenPuzzle()
+    puzzle.sonar(player_at(2150, 315))
+    puzzle.sonar(player_at(2580, 315))
+    puzzle.interact(player_at(2380, 370))
+
+    puzzle.update(3.0)
+    assert puzzle.playback_index == 1
+    assert len(puzzle.playback) == 1
+    assert len(puzzle.playback_waves) == 1
+
+    puzzle.update(3.0)
+    assert puzzle.playback_index == 2
+    assert not puzzle.playback
+    assert len(puzzle.playback_waves) == 1
+    assert puzzle.playback_wave["player_index"] == 0
+
+
+def test_level_seven_sonar_rejects_an_unknown_player_slot():
+    puzzle = LevelSevenPuzzle()
+
+    with pytest.raises(ValueError, match="player_index"):
+        puzzle.sonar(player_at(2150, 315), player_index=2)
+
+
+def test_replay_does_not_change_beacon_or_cache_device_state():
+    puzzle = LevelSevenPuzzle()
+    puzzle.sonar(player_at(2150, 315))
+    puzzle.sonar(player_at(2580, 315))
+    before = dict(puzzle.states)
+
+    puzzle.interact(player_at(2380, 370))
+    puzzle.update(0.0)
+    puzzle.update(puzzle.replay_interval)
+    puzzle.update(1.25)
+
+    assert puzzle.states == before
+    assert "memory-cache" in puzzle.revealed
+    assert puzzle.states["memory-cache"] is False
