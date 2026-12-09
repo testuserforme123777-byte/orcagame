@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import math
 
 from .models import Player
@@ -80,10 +81,20 @@ class LevelSevenPuzzle:
         "cache_reveal_remaining", "revealed", "last_replayed", "elapsed",
         "last_hint", "audio_events",
     })
+    max_live_traces = 256
+    max_playback_waves = 4
+    _surface_by_id = {
+        item[0]: {
+            "material": item[5],
+            "center": (item[1] + item[3] / 2, item[2] + item[4] / 2),
+        }
+        for item in ECHO_SURFACES
+    }
+    _revealed_ids = frozenset({"mouth-beacon", "gallery-beacon", "vault-beacon", "memory-cache"})
 
     def resume_state(self) -> dict[str, object]:
         """Return the optional chamber's complete resumable state as JSON data."""
-        return {
+        return copy.deepcopy({
             "recordings": self.recordings,
             "playback": self.playback,
             "playback_elapsed": self.playback_elapsed,
@@ -97,10 +108,11 @@ class LevelSevenPuzzle:
             "last_replayed": self.last_replayed,
             "elapsed": self.elapsed,
             "last_hint": self.last_hint,
-        }
+        })
 
     @staticmethod
     def validate_resume_state(data: object) -> bool:
+        """Validate all nested recording/replay data before mutating a live game."""
         if not isinstance(data, dict):
             return False
         expected = {
@@ -111,61 +123,181 @@ class LevelSevenPuzzle:
         }
         if set(data) != expected:
             return False
-        for key in ("recordings", "playback", "playback_waves", "playback_echoes", "echo_traces"):
-            if not isinstance(data[key], list) or len(data[key]) > 64:
+
+        def finite_number(value: object, *, minimum: float = 0.0, maximum: float | None = None) -> bool:
+            return (
+                type(value) in (int, float)
+                and math.isfinite(value)
+                and value >= minimum
+                and (maximum is None or value <= maximum)
+            )
+
+        def point(value: object, *, chamber_only: bool = False) -> bool:
+            if (not isinstance(value, (list, tuple)) or len(value) != 2
+                    or not all(finite_number(item, minimum=-100_000, maximum=100_000) for item in value)):
                 return False
-        if len(data["recordings"]) > LevelSevenPuzzle.max_pulses:
+            if not chamber_only:
+                return True
+            left, top, width, height = LevelSevenPuzzle.chamber_bounds
+            return left <= value[0] <= left + width and top <= value[1] <= top + height
+
+        def near(a: object, b: object) -> bool:
+            return (
+                isinstance(a, (list, tuple)) and isinstance(b, (list, tuple))
+                and len(a) == len(b) == 2
+                and all(abs(float(x) - float(y)) <= 0.01 for x, y in zip(a, b))
+            )
+
+        if not all(finite_number(data[key]) for key in ("playback_elapsed", "elapsed")):
             return False
-        for key in ("playback_elapsed", "cache_reveal_remaining", "elapsed"):
-            value = data[key]
-            if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+
+        def valid_echo(echo: object, origin: object, *, with_remaining: bool = False) -> bool:
+            if not isinstance(echo, dict):
                 return False
-        if type(data["playback_index"]) is not int or data["playback_index"] < 0:
+            keys = {
+                "surface_id", "material", "signature", "intensity",
+                "x1", "y1", "x2", "y2",
+            }
+            if with_remaining:
+                keys.add("remaining")
+            if set(echo) != keys:
+                return False
+            surface = LevelSevenPuzzle._surface_by_id.get(echo.get("surface_id"))
+            if surface is None:
+                return False
+            signature = LevelSevenPuzzle.material_profiles[surface["material"]][0]
+            coordinates = (echo["x1"], echo["y1"], echo["x2"], echo["y2"])
+            if not all(finite_number(value, minimum=-100_000, maximum=100_000) for value in coordinates):
+                return False
+            if (echo["material"] != surface["material"] or echo["signature"] != signature
+                    or not finite_number(echo["intensity"], minimum=0.08, maximum=1.0)
+                    or not near((echo["x1"], echo["y1"]), origin)
+                    or not near((echo["x2"], echo["y2"]), surface["center"])):
+                return False
+            return not with_remaining or finite_number(echo["remaining"], minimum=0.000001, maximum=1.8)
+
+        def valid_pulse(pulse: object) -> bool:
+            if not isinstance(pulse, dict) or set(pulse) != {
+                "origin", "player_index", "range", "recorded_at", "echoes",
+            }:
+                return False
+            if not point(pulse["origin"], chamber_only=True):
+                return False
+            if type(pulse["player_index"]) is not int or pulse["player_index"] not in (0, 1):
+                return False
+            if not finite_number(pulse["range"], minimum=0.001, maximum=LevelSevenPuzzle.sonar_range):
+                return False
+            if not finite_number(pulse["recorded_at"]):
+                return False
+            echoes = pulse["echoes"]
+            return (
+                isinstance(echoes, (list, tuple))
+                and len(echoes) <= LevelSevenPuzzle.max_echoes_per_pulse
+                and all(valid_echo(echo, pulse["origin"]) for echo in echoes)
+            )
+
+        def valid_live_trace(trace: object) -> bool:
+            if not isinstance(trace, dict) or set(trace) != {
+                "surface_id", "material", "signature", "intensity", "origin",
+                "target", "x1", "y1", "x2", "y2", "remaining",
+            }:
+                return False
+            surface = LevelSevenPuzzle._surface_by_id.get(trace.get("surface_id"))
+            if surface is None:
+                return False
+            echo = {key: trace[key] for key in (
+                "surface_id", "material", "signature", "intensity", "x1", "y1", "x2", "y2",
+            )}
+            return (
+                point(trace["origin"], chamber_only=True)
+                and point(trace["target"])
+                and near(trace["target"], surface["center"])
+                and valid_echo(echo, trace["origin"])
+                and finite_number(trace["remaining"], minimum=0.000001, maximum=1.8)
+            )
+
+        def valid_wave(wave: object) -> bool:
+            return (
+                isinstance(wave, dict)
+                and set(wave) == {"origin", "range", "player_index", "remaining", "duration"}
+                and point(wave["origin"], chamber_only=True)
+                and finite_number(wave["range"], minimum=0.001, maximum=LevelSevenPuzzle.sonar_range)
+                and type(wave["player_index"]) is int and wave["player_index"] in (0, 1)
+                and finite_number(wave["remaining"], minimum=0.000001, maximum=1.25)
+                and finite_number(wave["duration"], minimum=1.25, maximum=1.25)
+            )
+
+        recordings, playback = data["recordings"], data["playback"]
+        waves, playback_echoes, echo_traces = (
+            data["playback_waves"], data["playback_echoes"], data["echo_traces"]
+        )
+        if (not isinstance(recordings, list) or len(recordings) > LevelSevenPuzzle.max_pulses
+                or not isinstance(playback, list) or len(playback) > LevelSevenPuzzle.max_pulses
+                or not isinstance(waves, list) or len(waves) > LevelSevenPuzzle.max_playback_waves
+                or not isinstance(playback_echoes, list) or len(playback_echoes) > LevelSevenPuzzle.max_live_traces
+                or not isinstance(echo_traces, list) or len(echo_traces) > LevelSevenPuzzle.max_live_traces):
             return False
-        if data["playback_wave"] is not None and not isinstance(data["playback_wave"], dict):
+        if not all(valid_pulse(item) for item in recordings + playback):
             return False
-        if data["last_replayed"] is not None and not isinstance(data["last_replayed"], dict):
+        if any(pulse["recorded_at"] > data["elapsed"] + 1e-6 for pulse in recordings):
+            return False
+        if any(not valid_wave(wave) for wave in waves):
+            return False
+        if any(
+            not point((echo.get("x1"), echo.get("y1")), chamber_only=True)
+            or not valid_echo(echo, (echo.get("x1"), echo.get("y1")), with_remaining=True)
+            for echo in playback_echoes if isinstance(echo, dict)
+        ) or any(not isinstance(echo, dict) for echo in playback_echoes):
+            return False
+        if any(not valid_live_trace(trace) for trace in echo_traces):
+            return False
+        if data["playback_elapsed"] > LevelSevenPuzzle.replay_interval + 1e-6:
+            return False
+        if not finite_number(data["cache_reveal_remaining"], maximum=LevelSevenPuzzle.reveal_duration):
+            return False
+        if type(data["playback_index"]) is not int or not 0 <= data["playback_index"] <= LevelSevenPuzzle.max_pulses:
+            return False
+        if data["playback_index"] + len(playback) > LevelSevenPuzzle.max_pulses:
+            return False
+        if data["playback_wave"] is not None and not valid_wave(data["playback_wave"]):
+            return False
+        if data["playback_wave"] is not None and (not waves or waves[-1] != data["playback_wave"]):
+            return False
+        if data["last_replayed"] is not None and not valid_pulse(data["last_replayed"]):
+            return False
+        if data["playback_index"] > 0 and data["last_replayed"] is None:
             return False
         if (not isinstance(data["revealed"], list)
-                or any(not isinstance(item, str) or len(item) > 64 for item in data["revealed"])
-                or not isinstance(data["last_hint"], str)):
+                or any(not isinstance(item, str) for item in data["revealed"])
+                or len(data["revealed"]) != len(set(data["revealed"]))
+                or any(item not in LevelSevenPuzzle._revealed_ids for item in data["revealed"])
+                or not isinstance(data["last_hint"], str) or len(data["last_hint"]) > 512):
             return False
-        for pulse in data["recordings"] + data["playback"]:
-            if not isinstance(pulse, dict):
-                return False
-            origin = pulse.get("origin")
-            if (not isinstance(origin, (list, tuple)) or len(origin) != 2
-                    or any(type(v) not in (int, float) or not math.isfinite(v) for v in origin)):
-                return False
-            if type(pulse.get("player_index")) is not int or pulse["player_index"] not in (0, 1):
-                return False
-            if type(pulse.get("range")) not in (int, float) or not math.isfinite(pulse["range"]) or pulse["range"] <= 0:
-                return False
-            if type(pulse.get("recorded_at")) not in (int, float) or not math.isfinite(pulse["recorded_at"]):
-                return False
-            if not isinstance(pulse.get("echoes"), (list, tuple)) or len(pulse["echoes"]) > LevelSevenPuzzle.max_echoes_per_pulse:
-                return False
-            if any(not isinstance(echo, dict) for echo in pulse["echoes"]):
-                return False
+        if data["cache_reveal_remaining"] > 0 and "memory-cache" not in data["revealed"]:
+            return False
         return True
 
     def restore_resume_state(self, data: dict[str, object]) -> None:
         """Restore recordings and an in-flight replay after resume validation."""
         if not self.validate_resume_state(data):
             raise ValueError("Invalid Level 7 acoustic-memory resume state.")
-        self.recordings = [dict(pulse) for pulse in data["recordings"]]
-        self.playback = [dict(pulse) for pulse in data["playback"]]
-        self.playback_elapsed = float(data["playback_elapsed"])
-        self.playback_index = int(data["playback_index"])
-        self.playback_wave = dict(data["playback_wave"]) if data["playback_wave"] is not None else None
-        self.playback_waves = [dict(wave) for wave in data["playback_waves"]]
-        self.playback_echoes = [dict(echo) for echo in data["playback_echoes"]]
-        self.echo_traces = [dict(trace) for trace in data["echo_traces"]]
-        self.cache_reveal_remaining = float(data["cache_reveal_remaining"])
-        self.revealed = set(data["revealed"])
-        self.last_replayed = dict(data["last_replayed"]) if data["last_replayed"] is not None else None
-        self.elapsed = float(data["elapsed"])
-        self.last_hint = str(data["last_hint"])
+        restored = copy.deepcopy(data)
+        self.recordings = restored["recordings"]
+        self.playback = restored["playback"]
+        self.playback_elapsed = float(restored["playback_elapsed"])
+        self.playback_index = int(restored["playback_index"])
+        self.playback_wave = restored["playback_wave"]
+        self.playback_waves = restored["playback_waves"]
+        self.playback_echoes = restored["playback_echoes"]
+        self.echo_traces = restored["echo_traces"]
+        self.cache_reveal_remaining = float(restored["cache_reveal_remaining"])
+        self.revealed = set(restored["revealed"])
+        self.last_replayed = restored["last_replayed"]
+        self.elapsed = float(restored["elapsed"])
+        self.last_hint = str(restored["last_hint"])
+        # Audio cues are one-shot effects, not part of the resume contract.
+        self.audio_events.clear()
+        self.nearby = None
 
     @property
     def completed(self) -> bool:
@@ -181,7 +313,7 @@ class LevelSevenPuzzle:
 
     @property
     def playback_active(self) -> bool:
-        return bool(self.playback) or bool(self.playback_waves)
+        return bool(self.playback) or bool(self.playback_waves) or self.playback_wave is not None
 
     def update_currents(self, player: Player) -> None:
         player.current_flow_x = 0.0
@@ -204,47 +336,55 @@ class LevelSevenPuzzle:
             {**wave, "remaining": float(wave["remaining"]) - dt}
             for wave in self.playback_waves if float(wave["remaining"]) > dt
         ]
+        playback_wave_finished = False
         if self.playback_wave is not None:
-            self.playback_wave = {
-                **self.playback_wave,
-                "remaining": float(self.playback_wave["remaining"]) - dt,
-            }
+            remaining = float(self.playback_wave["remaining"]) - dt
+            playback_wave_finished = remaining <= 0
+            self.playback_wave = (
+                {**self.playback_wave, "remaining": remaining}
+                if remaining > 0 else None
+            )
         if self.cache_reveal_remaining == 0.0 and not self.states["memory-cache"]:
             self.revealed.discard("memory-cache")
 
         if not self.playback:
-            if self.playback_wave is not None and float(self.playback_wave["remaining"]) <= 0:
-                self.playback_wave = None
+            if playback_wave_finished and self.playback_index > 0:
                 if self._evaluate_memory_solution():
                     self.last_hint = "The stone and hollow echoes align. A memory cache has appeared."
                 else:
                     self.last_hint = "The recorded echoes fade. Try two separated positions and capture both return types."
             return
-        self.playback_elapsed += dt
-        while self.playback and (
-            self.playback_index == 0 or self.playback_elapsed >= self.replay_interval
-        ):
-            if self.playback_index == 0:
-                self.playback_elapsed = 0.0
-            else:
-                self.playback_elapsed -= self.replay_interval
-            pulse = self.playback.pop(0)
-            self.playback_index += 1
-            self.last_replayed = pulse
-            ox, oy = pulse["origin"]
-            self.playback_wave = {
-                "origin": (float(ox), float(oy)), "range": float(pulse["range"]),
-                "player_index": int(pulse["player_index"]), "remaining": 1.25,
-                "duration": 1.25,
-            }
-            self.playback_waves.append(dict(self.playback_wave))
-            self.audio_events.append(("pulse", 1.0))
-            for echo in pulse["echoes"]:
-                trace = {**echo, "remaining": 1.8}
-                self.playback_echoes.append(trace)
-                self.audio_events.append((str(echo["signature"]), float(echo["intensity"])))
+
+        # Match the source runtime: emit at most one stored pulse per simulation
+        # update. A long frame never catches the replay up by emitting several
+        # simultaneous waves.
+        if self.playback_index > 0:
+            self.playback_elapsed += dt
+            if self.playback_elapsed < self.replay_interval:
+                return
+        self.playback_elapsed = 0.0
+        pulse = self.playback.pop(0)
+        self.playback_index += 1
+        self.last_replayed = pulse
+        ox, oy = pulse["origin"]
+        self.playback_wave = {
+            "origin": (float(ox), float(oy)), "range": float(pulse["range"]),
+            "player_index": int(pulse["player_index"]), "remaining": 1.25,
+            "duration": 1.25,
+        }
+        self.playback_waves.append(dict(self.playback_wave))
+        self.playback_waves = self.playback_waves[-self.max_playback_waves:]
+        self.audio_events.append(("pulse", 1.0))
+        for echo in pulse["echoes"]:
+            trace = {**echo, "remaining": 1.8}
+            self.playback_echoes.append(trace)
+            self.audio_events.append((str(echo["signature"]), float(echo["intensity"])))
+        self.playback_echoes = self.playback_echoes[-self.max_live_traces:]
+        self.audio_events = self.audio_events[-64:]
 
     def sonar(self, player: Player, player_index: int = 0) -> tuple[str, ...]:
+        if type(player_index) is not int or player_index not in (0, 1):
+            raise ValueError("player_index must identify Player 1 or Player 2.")
         origin = (player.center_x, player.center_y)
         newly_revealed = []
         for device in self.devices:
@@ -255,7 +395,7 @@ class LevelSevenPuzzle:
                 newly_revealed.append(device.id)
 
         left, top, width, height = self.chamber_bounds
-        if left <= origin[0] <= left + width and top <= origin[1] <= top + height and not self.playback:
+        if left <= origin[0] <= left + width and top <= origin[1] <= top + height and not self.playback_active:
             echoes = []
             surfaces = sorted(ECHO_SURFACES, key=lambda item: math.hypot(
                 item[1] + item[3] / 2 - origin[0], item[2] + item[4] / 2 - origin[1]
@@ -277,6 +417,7 @@ class LevelSevenPuzzle:
                     "remaining": duration_ms * max(0.35, intensity) / 1000.0,
                 }
                 self.echo_traces.append(trace)
+                self.echo_traces = self.echo_traces[-self.max_live_traces:]
                 if (left <= target[0] <= left + width and top <= target[1] <= top + height
                         and len(echoes) < self.max_echoes_per_pulse):
                     echoes.append({
@@ -359,6 +500,9 @@ class LevelSevenPuzzle:
         if distance_to_console <= self.console[2]:
             if self.playback_active:
                 self.playback.clear()
+                self.playback_elapsed = 0.0
+                self.playback_index = 0
+                self.last_replayed = None
                 self.playback_wave = None
                 self.playback_waves.clear()
                 self.playback_echoes.clear()
@@ -373,6 +517,7 @@ class LevelSevenPuzzle:
             self.playback_wave = None
             self.playback_waves.clear()
             self.playback_echoes.clear()
+            self.last_replayed = None
             self.last_hint = f"Replaying {len(self.playback)} recorded sonar pulses."
             return self.last_hint
 
