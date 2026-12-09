@@ -420,6 +420,31 @@ class Renderer:
             screen.blit(lock, (rect.centerx - lock.get_width() // 2, rect.centery - 8))
 
 
+    @staticmethod
+    def _draw_dashed_line(
+        screen: pygame.Surface,
+        colour: tuple[int, int, int],
+        start: tuple[float, float],
+        end: tuple[float, float],
+        *,
+        dash_length: float = 13.0,
+        gap_length: float = 8.0,
+        width: int = 2,
+    ) -> None:
+        """Draw replay echoes with a broken line so they differ from live sonar."""
+        dx, dy = end[0] - start[0], end[1] - start[1]
+        length = math.hypot(dx, dy)
+        if length <= 0.001:
+            return
+        ux, uy = dx / length, dy / length
+        offset = 0.0
+        while offset < length:
+            finish = min(length, offset + dash_length)
+            a = (round(start[0] + ux * offset), round(start[1] + uy * offset))
+            b = (round(start[0] + ux * finish), round(start[1] + uy * finish))
+            pygame.draw.line(screen, colour, a, b, width)
+            offset = finish + gap_length
+
     def _draw_acoustic_memory(self, screen: pygame.Surface, game: Game) -> None:
         """Show the optional Level 7 chamber, material returns and replay console."""
         puzzle = game.puzzle
@@ -472,13 +497,22 @@ class Renderer:
             pygame.draw.circle(screen, colour, (round(px), round(py)), 7, width=2)
             tag = self.small_font.render(f"P{int(pulse['player_index']) + 1}", True, colour)
             screen.blit(tag, (round(px) + 9, round(py) - 8))
-        for trace in (*puzzle.echo_traces, *puzzle.playback_echoes):
+        for trace in puzzle.echo_traces:
             x1, y1 = game.camera.world_to_screen(trace["x1"], trace["y1"])
             x2, y2 = game.camera.world_to_screen(trace["x2"], trace["y2"])
             intensity = max(0.15, min(1.0, float(trace["intensity"])))
             colour = (180, 205, 235) if trace["signature"] == "sharp" else (207, 165, 255)
             colour = tuple(round(channel * intensity) for channel in colour)
             pygame.draw.line(screen, colour, (round(x1), round(y1)), (round(x2), round(y2)), 2)
+        for trace in puzzle.playback_echoes:
+            x1, y1 = game.camera.world_to_screen(trace["x1"], trace["y1"])
+            x2, y2 = game.camera.world_to_screen(trace["x2"], trace["y2"])
+            intensity = max(0.15, min(1.0, float(trace["intensity"])))
+            colour = (180, 205, 235) if trace["signature"] == "sharp" else (207, 165, 255)
+            colour = tuple(round(channel * intensity) for channel in colour)
+            self._draw_dashed_line(
+                screen, colour, (x1, y1), (x2, y2), dash_length=13.0, gap_length=8.0, width=2
+            )
         for wave in puzzle.playback_waves:
             ox, oy = wave["origin"]
             px, py = game.camera.world_to_screen(ox, oy)
