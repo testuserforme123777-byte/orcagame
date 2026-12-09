@@ -1,3 +1,4 @@
+import copy
 import json
 
 from orca_game.bosses import BossProjectile
@@ -248,3 +249,71 @@ def test_guardian_resume_rejects_boss_for_different_campaign_level():
 
     assert not valid
     assert "campaign level" in reason.lower()
+
+
+
+def test_level_seven_cache_reveal_countdown_round_trips_and_audio_is_not_replayed():
+    source = Game(7)
+    source.player.x, source.player.y = 2150 - 33, 315 - 21.5
+    source.puzzle.sonar(source.player, player_index=0)
+    source.player.x, source.player.y = 2580 - 33, 315 - 21.5
+    source.puzzle.sonar(source.player, player_index=0)
+    source.player.x, source.player.y = 2380 - 33, 370 - 21.5
+    source.puzzle.interact(source.player)
+    source.puzzle.update(0.0)
+    source.puzzle.update(source.puzzle.replay_interval)
+    source.puzzle.update(1.25)
+
+    assert source.puzzle.cache_reveal_remaining == 9.0
+    assert "memory-cache" in source.puzzle.revealed
+    source.puzzle.audio_events.append(("pulse", 1.0))
+    snapshot = snapshot_game(source)
+    assert validate_resume(snapshot) == (True, "")
+    assert "audio_events" not in snapshot["puzzle_resume"]
+
+    restored = Game(7)
+    restore_game(restored, snapshot)
+    assert restored.puzzle.cache_reveal_remaining == 9.0
+    assert "memory-cache" in restored.puzzle.revealed
+    assert restored.puzzle.audio_events == []
+
+    restored.puzzle.update(8.99)
+    assert "memory-cache" in restored.puzzle.revealed
+    restored.puzzle.update(0.02)
+    assert "memory-cache" not in restored.puzzle.revealed
+
+
+def test_level_seven_resume_rejects_malformed_nested_wave_and_echo_trace():
+    source = Game(7)
+    source.player.x, source.player.y = 2150 - 33, 315 - 21.5
+    source.puzzle.sonar(source.player, player_index=0)
+    source.player.x, source.player.y = 2580 - 33, 315 - 21.5
+    source.puzzle.sonar(source.player, player_index=1)
+    source.puzzle.interact(source.player)
+    source.puzzle.update(0.0)
+    base = snapshot_game(source)
+    assert validate_resume(base) == (True, "")
+
+    bad_wave = copy.deepcopy(base)
+    bad_wave["puzzle_resume"]["playback_wave"]["remaining"] = float("nan")
+    assert validate_resume(bad_wave)[0] is False
+
+    bad_echo = copy.deepcopy(base)
+    bad_echo["puzzle_resume"]["playback_echoes"][0]["signature"] = "forged"
+    assert validate_resume(bad_echo)[0] is False
+
+    bad_trace = copy.deepcopy(base)
+    bad_trace["puzzle_resume"]["echo_traces"][0]["target"] = [999999.0, 999999.0]
+    assert validate_resume(bad_trace)[0] is False
+
+
+def test_level_seven_resume_payload_is_detached_from_live_nested_mutations():
+    source = Game(7)
+    source.player.x, source.player.y = 2150 - 33, 315 - 21.5
+    source.puzzle.sonar(source.player)
+    state = source.puzzle.resume_state()
+    original_echo_x = state["recordings"][0]["echoes"][0]["x1"]
+
+    source.puzzle.recordings[0]["echoes"][0]["x1"] += 100
+    assert state["recordings"][0]["echoes"][0]["x1"] == original_echo_x
+
