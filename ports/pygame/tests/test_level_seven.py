@@ -109,7 +109,8 @@ def test_memory_recording_buffer_is_bounded_to_four_pulses():
         puzzle.sonar(player_at(x, 315))
 
     assert puzzle.recording_count == 4
-    assert puzzle.recordings[0]["origin"][0] == pytest.approx(2333)
+    # player_at() accepts the intended centre coordinate, not the top-left edge.
+    assert puzzle.recordings[0]["origin"][0] == pytest.approx(2300)
 
 
 
