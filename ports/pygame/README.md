@@ -37,44 +37,6 @@ in the cited run; it does not establish complete gameplay or platform acceptance
 | Daily Tide Trials | Deterministic daily challenges, source-compatible layouts/seeds, bounded solver/replay validation and saved best times. | Regression coverage executed in the reported suite; no related failure was reported. | Yes | Complete desktop/browser visual and gameplay acceptance. |
 | Movable-object physics | Bounded continuous swimmer-push and magnetic-field movement for the Level 2 pearl shell, Level 4 relic/shield, Level 5 relic/weight, Level 6 core and Level 9 crystal. Purpose-built models provide continuous movement and contact-driven puzzle activation; this is not a general-purpose rigid-body solver. | Purpose-built level-specific models are implemented; comprehensive feel/collision acceptance is not recorded. | Yes | Verify physics feel, collision behaviour and puzzle activation in each authored level. |
 
-## User trying out
-
-User trying out: Runtime
-
-User trying out: Campaign and level introductions
-
-User trying out: World map
-
-User trying out: Expedition Journal and sonar discovery
-
-User trying out: Core systems
-
-User trying out: Gameplay HUD
-
-User trying out: Enemies and guardians
-
-User trying out: Level content and Level 18 Pressure Throne
-
-User trying out: Bonus content
-
-User trying out: Local co-op
-
-User trying out: Presentation and accessibility
-
-User trying out: Audio
-
-User trying out: Save portability and JavaScript live-save import
-
-User trying out: Environmental systems and valve-gated water
-
-User trying out: F-05 The Surface
-
-User trying out: Entity-group currents
-
-User trying out: Daily Tide Trials
-
-User trying out: Movable-object physics
-
 “Missing?” flags outstanding work, not necessarily absent implementation. Automated
 coverage is not complete acceptance: passing unit or integration tests do not
 establish full level playthroughs, visual parity, desktop input/audio behaviour
@@ -171,3 +133,44 @@ For gameplay controls and in-game menu instructions, use the [main README](../..
 3. Port systems in small, testable slices.
 4. Reuse original artwork and authored level data; convert assets only when required by the Python/browser runtime.
 5. Keep desktop and browser builds on the same Python simulation code.
+
+---
+
+
+## User trying out
+
+User trying out: Runtime
+
+User trying out: Campaign and level introductions
+
+User trying out: World map
+
+User trying out: Expedition Journal and sonar discovery
+
+User trying out: Core systems
+
+User trying out: Gameplay HUD
+
+User trying out: Enemies and guardians
+
+User trying out: Level content and Level 18 Pressure Throne
+
+User trying out: Bonus content
+
+User trying out: Local co-op
+
+User trying out: Presentation and accessibility
+
+User trying out: Audio
+
+User trying out: Save portability and JavaScript live-save import
+
+User trying out: Environmental systems and valve-gated water
+
+User trying out: F-05 The Surface
+
+User trying out: Entity-group currents
+
+User trying out: Daily Tide Trials
+
+User trying out: Movable-object physics
