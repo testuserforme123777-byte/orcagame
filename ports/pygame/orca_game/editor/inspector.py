@@ -1731,6 +1731,26 @@ class EditorInspectorMixin:
                     pygame.draw.rect(self.screen, (46, 104, 91), control, border_radius=3)
                     self.screen.blit(self.small.render("＋ Add step", True, (225, 250, 237)),
                                      (control.x+6, control.y+2))
+                elif kind == "collection_add":
+                    action_rects = {}
+                    pygame.draw.rect(self.screen, (46, 104, 91), control, border_radius=3)
+                    self.screen.blit(self.small.render("＋ Add", True, (225, 250, 237)),
+                                     (control.x+6, control.y+2))
+                elif kind == "collection_actions":
+                    action_rects = {}
+                    button_width = min(42, max(28, (control.width - 6) // 3))
+                    total_width = button_width * 3 + 6
+                    action_x = control.right - total_width
+                    for action, glyph in (("up", "↑"), ("down", "↓"), ("remove", "×")):
+                        action_rect = pygame.Rect(action_x, control.y, button_width, 18)
+                        pygame.draw.rect(
+                            self.screen, (132, 67, 69) if action == "remove" else (62, 91, 112),
+                            action_rect, border_radius=3,
+                        )
+                        glyph_surface = self.small.render(glyph, True, (248, 248, 248))
+                        self.screen.blit(glyph_surface, glyph_surface.get_rect(center=action_rect.center))
+                        action_rects[action] = action_rect
+                        action_x += button_width + 3
                 else:
                     action_rects = {}
                     pygame.draw.rect(self.screen, (54, 82, 103), control, border_radius=3)
