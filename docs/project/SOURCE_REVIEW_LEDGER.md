@@ -29,7 +29,7 @@ Resume rule: take the first `pending` or `partial` row in table order, review it
 
 | Module | Lines | Status | Notes |
 |---|---|---|---|
-| `orca_game/game.py` | 2189 | partial | 2026-12-21: frame loop, init, damage, score, respawn, exit, shooting, sonar, calls, campaign puzzle factory and class-keyed update adapters reviewed; `transition_environment` atomic geometry validation and strict custom current/gravity state gates reviewed; other custom environment helpers, shade, interact, geometry sync, ecosystem snapshot pending |
+| `orca_game/game.py` | 2198 | partial | 2026-12-21: frame loop, init, damage, score, respawn, exit, shooting, sonar, calls, campaign puzzle factory and class-keyed update adapters reviewed; `transition_environment` atomic geometry validation plus strict custom current/gravity and movable-object state gates reviewed; other custom environment helpers, shade, interact, geometry sync, ecosystem snapshot pending |
 | `orca_game/app.py` | 543 | partial | 2026-12-21: entry, save rules, loop reviewed; menu event routing pending |
 | `orca_game/hud.py` | 93 | reviewed | 2026-12-21 |
 | `orca_game/world_map.py` | 287 | partial | 2026-12-21: unlock and hit-test logic reviewed; drawing pending |
