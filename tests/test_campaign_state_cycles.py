@@ -8,6 +8,7 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 from orca_game.custom_level import from_campaign_level, validate_level
 from orca_game.custom_puzzle import CustomLevelPuzzle
+from orca_game.campaign_state_machines import DeviceStateMachines
 from orca_game.game import Game
 from orca_game.world import create_campaign_level
 
@@ -17,6 +18,24 @@ def _actor_at(x: float, y: float):
         "x": x - 20.0, "y": y - 15.0, "width": 40.0, "height": 30.0,
         "center_x": x, "center_y": y,
     })()
+
+
+
+def test_unknown_cycle_value_restarts_at_first_authored_state() -> None:
+    states = {"deflector": 99}
+    machines = DeviceStateMachines([{
+        "id": "deflector-cycle",
+        "mode": "cycle",
+        "device_id": "deflector",
+        "states": [0, 1, 2, 3],
+        "target_state": 2,
+    }])
+
+    handled, hint = machines.interact("deflector", states)
+
+    assert handled
+    assert states["deflector"] == 0
+    assert hint == "deflector state 0; target 2."
 
 
 def test_campaign_light_mirrors_export_their_authored_orientation_count() -> None:
