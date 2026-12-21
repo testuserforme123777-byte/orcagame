@@ -101,6 +101,50 @@ def test_shooting_uses_seedshot_projectiles_and_double_shot_pair():
     assert game.projectiles[1].vx == 560
 
 
+def test_both_divers_share_seedshot_creation_with_independent_cooldowns():
+    game = Game(level_number=1, coop=True)
+    partner = game.partner
+    assert partner is not None
+
+    game.player.x, game.player.y = 120.0, 100.0
+    game.player.facing = -1
+    game.player.double_shot = True
+    partner.x, partner.y = 350.0, 200.0
+    partner.facing = 1
+
+    game.input.press_key("f")
+    game.partner_input.press_key("right ctrl")
+    game._update_shooting(1 / 60)
+    game._update_partner_shooting(1 / 60)
+
+    assert len(game.projectiles) == 3
+    player_shots = game.projectiles[:2]
+    partner_shot = game.projectiles[2]
+    assert [shot.x for shot in player_shots] == pytest.approx(
+        [game.player.x - 10, game.player.x - 10]
+    )
+    assert [shot.y for shot in player_shots] == pytest.approx([
+        game.player.y + game.player.height * 0.48 - 3,
+        game.player.y + game.player.height * 0.48 + 3,
+    ])
+    assert [shot.vx for shot in player_shots] == [-560, -560]
+    assert [shot.vy for shot in player_shots] == [-65, 65]
+    assert partner_shot.x == pytest.approx(partner.x + partner.width + 2)
+    assert partner_shot.y == pytest.approx(partner.y + partner.height * 0.48)
+    assert (partner_shot.vx, partner_shot.vy) == (560, 0)
+    assert game.shoot_cooldown == pytest.approx(0.22)
+    assert game.partner_shoot_cooldown == pytest.approx(0.22)
+    assert game.audio_events == [("shoot", {}), ("shoot", {})]
+
+    # Player 2 can fire again when its cooldown expires, without waiting for
+    # Player 1's separate cooldown.
+    game.partner_shoot_cooldown = 0.0
+    game._update_partner_shooting(1 / 60)
+    assert len(game.projectiles) == 4
+    assert game.shoot_cooldown == pytest.approx(0.22)
+    assert game.partner_shoot_cooldown == pytest.approx(0.22)
+
+
 def test_size_powerups_preserve_player_feet_position():
     game = Game()
     game.player.y = 400
