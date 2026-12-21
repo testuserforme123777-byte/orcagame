@@ -59,6 +59,11 @@ SHADE_MEMORY_PLATE = (1320.0, 355.0, 116.0, 48.0)
 SHADE_MEMORY_SWITCH = "shade-secret-switch"
 SHADE_MEMORY_CACHE = "shade-memory-cache"
 
+
+def _finite_shade_number(value: object) -> bool:
+    """Match JavaScript Number.isFinite for recorded player coordinates and dt."""
+    return type(value) in (int, float) and math.isfinite(value)
+
 LEVEL_NINETEEN_LIGHT_NETWORK = {
     "sources": [{
         "id": "fjord-lantern", "x": 3650.0, "y": 205.0,
@@ -108,7 +113,9 @@ class NornsShadeSystem:
         return len(self.frames) >= 2
 
     def _append(self, player: Player, interact_device_id: str | None = None, first: bool = False) -> None:
-        if len(self.frames) >= SHADE_MAX_SAMPLES:
+        if (len(self.frames) >= SHADE_MAX_SAMPLES or player is None
+                or not _finite_shade_number(player.x)
+                or not _finite_shade_number(player.y)):
             return
         timestamp = 0.0 if first else self.recorded_ms
         if self.frames and timestamp <= float(self.frames[-1]["t"]):
@@ -123,7 +130,8 @@ class NornsShadeSystem:
         })
 
     def start_recording(self, player: Player) -> bool:
-        if not math.isfinite(player.x) or not math.isfinite(player.y):
+        if (player is None or not _finite_shade_number(player.x)
+                or not _finite_shade_number(player.y)):
             return False
         self.clear()
         self.mode = "recording"
@@ -140,7 +148,9 @@ class NornsShadeSystem:
         return True
 
     def record(self, delta_time: float, player: Player) -> bool:
-        if not self.is_recording or not math.isfinite(delta_time) or delta_time < 0:
+        if (not self.is_recording or not _finite_shade_number(delta_time) or delta_time < 0
+                or player is None or not _finite_shade_number(player.x)
+                or not _finite_shade_number(player.y)):
             return False
         step_ms = min(delta_time * 1000.0, 100.0)
         self.recorded_ms = min(SHADE_MAX_DURATION_SECONDS * 1000.0, self.recorded_ms + step_ms)
