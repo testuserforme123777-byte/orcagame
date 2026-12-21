@@ -59,7 +59,7 @@ Resume rule: take the first `pending` or `partial` row in table order, review it
 | `orca_game/level_sixteen.py` | 799 | partial | 2026-12-21: pressure emitter and Game enemy-knockback adapter reviewed; remaining runtime pending |
 | `orca_game/level_seventeen.py` | 324 | partial | 2026-12-21: pressure emitter and Game enemy-knockback adapter reviewed; remaining runtime pending |
 | `orca_game/level_eighteen.py` | 405 | pending | |
-| `orca_game/level_nineteen.py` | 532 | pending | |
+| `orca_game/level_nineteen.py` | 538 | partial | 2026-12-21: campaign Norn's Shade trace validation remains default-allowlisted; custom resume accepts per-level allowlists only after matching the active authored config |
 | `orca_game/level_twenty.py` | 206 | pending | |
 | `orca_game/level_twenty_one.py` | 318 | pending | |
 
@@ -84,7 +84,7 @@ Resume rule: take the first `pending` or `partial` row in table order, review it
 | Module | Lines | Status | Notes |
 |---|---|---|---|
 | `orca_game/save_data.py` | 587 | pending | |
-| `orca_game/resume_data.py` | 1102 | partial | 2026-12-21: custom resume snapshots persist and validate per-player shade traces against the saved allowlist; restore binds that allowlist to the active level before resuming playback; other resume paths remain pending |
+| `orca_game/resume_data.py` | 1132 | partial | 2026-12-21: custom resume snapshots persist and validate per-player shade traces against the saved allowlist; restore binds that allowlist to the active level before resuming playback; other resume paths remain pending |
 | `orca_game/save_transfer.py` | 76 | pending | |
 | `orca_game/import_transaction.py` | 68 | pending | |
 | `orca_game/javascript_live_import.py` | 1534 | pending | |
