@@ -50,10 +50,19 @@ def test_journal_hotkeys_navigation_and_screen_reader_field_notes():
     assert "In-game guardian record" in guardian_spoken
     assert "fictional guardian" in guardian_spoken
 
+    # A Journal opened from the title screen returns to the title, not the atlas.
+    assert ui.journal_return_mode == "title"
     ui.handle_event(key(pygame.K_ESCAPE))
+    assert ui.mode == "title"
+
+    # The atlas has a separate Journal entry path and returns to the atlas.
+    ui.handle_event(key(pygame.K_RETURN))
     assert ui.mode == "atlas"
     ui.handle_event(key(pygame.K_j))
     assert ui.mode == "journal"
+    assert ui.journal_return_mode == "atlas"
+    ui.handle_event(key(pygame.K_ESCAPE))
+    assert ui.mode == "atlas"
     pygame.quit()
 
 
@@ -804,3 +813,21 @@ def test_old_campaign_record_without_best_time_remains_compatible():
     restored = Presentation()
     restored.restore_progress(ui.export_progress())
     assert restored.records["2"] == {"best_score": 900, "completions": 1}
+
+
+
+def test_atlas_footer_journal_button_returns_to_atlas():
+    pygame.init()
+    ui = Presentation()
+    ui.mode = "atlas"
+    click_journal = pygame.event.Event(
+        pygame.MOUSEBUTTONDOWN, button=1, pos=(120, 520),
+    )
+
+    ui.handle_event(click_journal)
+
+    assert ui.mode == "journal"
+    assert ui.journal_return_mode == "atlas"
+    ui.handle_event(key(pygame.K_ESCAPE))
+    assert ui.mode == "atlas"
+    pygame.quit()
