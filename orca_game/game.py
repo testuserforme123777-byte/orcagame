@@ -1652,32 +1652,33 @@ class Game:
             self._record_journal_scan(self.partner)
         self.partner_sonar_was_held = held
 
-    def _update_partner_shooting(self, dt: float) -> None:
-        player = self.partner
-        if player is None or not self.partner_input.is_down("shoot") or self.partner_shoot_cooldown > 0:
-            return
-        self.partner_shoot_cooldown = 0.22
+    def _fire(
+        self, player: Player | None, controls: InputState, cooldown_seconds: float,
+    ) -> float:
+        """Create seedshot projectiles for one diver and return its next cooldown."""
+        if player is None or not controls.is_down("shoot") or cooldown_seconds > 0:
+            return cooldown_seconds
+
         self._emit_audio_event("shoot")
         x = player.x + player.width + 2 if player.facing > 0 else player.x - 10
         y = player.y + player.height * 0.48
+        horizontal_speed = 560 * player.facing
         if player.double_shot:
-            self.projectiles.append(Projectile(x, y - 3, 560 * player.facing, -65))
-            self.projectiles.append(Projectile(x, y + 3, 560 * player.facing, 65))
+            self.projectiles.append(Projectile(x, y - 3, horizontal_speed, -65))
+            self.projectiles.append(Projectile(x, y + 3, horizontal_speed, 65))
         else:
-            self.projectiles.append(Projectile(x, y, 560 * player.facing))
+            self.projectiles.append(Projectile(x, y, horizontal_speed))
+        return 0.22
+
+    def _update_partner_shooting(self, dt: float) -> None:
+        self.partner_shoot_cooldown = self._fire(
+            self.partner, self.partner_input, self.partner_shoot_cooldown,
+        )
 
     def _update_shooting(self, dt: float) -> None:
-        if not self.input.is_down("shoot") or self.shoot_cooldown > 0:
-            return
-        self.shoot_cooldown = 0.22
-        self._emit_audio_event("shoot")
-        x = self.player.x + self.player.width + 2 if self.player.facing > 0 else self.player.x - 10
-        y = self.player.y + self.player.height * 0.48
-        if self.player.double_shot:
-            self.projectiles.append(Projectile(x, y - 3, 560 * self.player.facing, -65))
-            self.projectiles.append(Projectile(x, y + 3, 560 * self.player.facing, 65))
-        else:
-            self.projectiles.append(Projectile(x, y, 560 * self.player.facing))
+        self.shoot_cooldown = self._fire(
+            self.player, self.input, self.shoot_cooldown,
+        )
 
     def _update_projectiles(self, dt: float) -> None:
         for projectile in self.projectiles:
