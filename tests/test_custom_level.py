@@ -1723,6 +1723,74 @@ def test_custom_movable_objects_run_push_physics_and_track_authored_stops() -> N
     assert game.movable_object_stops == {"iron-relic": 0}
 
 
+def test_custom_movable_object_requirements_use_exact_state_types_for_step_and_collision():
+    document = sample_level()
+    document["puzzle_devices"] = [{
+        "id": "relic-release", "label": "Relic release", "x": 300.0,
+        "y": 200.0, "initial_state": True,
+    }]
+    document["movable_objects"] = [{
+        "id": "iron-relic", "x": 420.0, "y": 360.0, "w": 64.0, "h": 52.0,
+        "bounds": [300.0, 620.0, 300.0, 430.0],
+        "stops": [[420.0, 360.0], [560.0, 360.0]],
+        "requires": [{"id": "relic-release", "state": 1}],
+    }]
+    game = Game(custom_level=to_campaign_level(document))
+
+    # Boolean True must not unlock an object requiring integer state 1.
+    game.player.x, game.player.y = 400.0, 340.0
+    game.player.vx, game.player.vy = 100.0, 0.0
+    game._step_custom_movable_objects(0.05)
+    assert game.movable_objects.x("iron-relic") == 420.0
+
+    # The post-physics collision path uses the same typed requirement.
+    game.player.x, game.player.y = 330.0, 340.0
+    game.player.vx, game.player.vy = 100.0, 0.0
+    game._resolve_movable_object_collisions({id(game.player): (300.0, 340.0)})
+    assert game.movable_objects.x("iron-relic") == 420.0
+
+    game.puzzle.states["relic-release"] = 1
+    game.player.x, game.player.y = 400.0, 340.0
+    game.player.vx, game.player.vy = 100.0, 0.0
+    game._step_custom_movable_objects(0.05)
+    assert game.movable_objects.x("iron-relic") > 420.0
+
+    game.player.x, game.player.y = 330.0, 340.0
+    game.player.vx, game.player.vy = 100.0, 0.0
+    previous_x = game.movable_objects.x("iron-relic")
+    game._resolve_movable_object_collisions({id(game.player): (300.0, 340.0)})
+    assert game.movable_objects.x("iron-relic") > previous_x
+
+
+def test_custom_magnetic_field_requirements_use_exact_state_types():
+    data = sample_level()
+    data["puzzle_devices"] = [{
+        "id": "north-polarity", "label": "North polarity",
+        "x": 300.0, "y": 200.0, "initial_state": True,
+    }]
+    data["movable_objects"] = [{
+        "id": "iron-core", "x": 200.0, "y": 200.0, "w": 40.0, "h": 40.0,
+        "bounds": [100.0, 500.0, 100.0, 400.0],
+        "stops": [[200.0, 200.0], [300.0, 200.0]],
+    }]
+    data["movable_fields"] = [{
+        "id": "north-magnet", "controller_id": "north-polarity",
+        "x": 400.0, "y": 200.0, "radius": 400.0, "strength": 120.0,
+        "object_ids": ["iron-core"],
+        "requires": [{"id": "north-polarity", "state": 1}],
+    }]
+    game = Game(custom_level=to_campaign_level(data))
+    before = game.movable_objects.x("iron-core")
+
+    # The controller state is truthy but has the wrong type for the field gate.
+    game._step_custom_movable_objects(0.05)
+    assert game.movable_objects.x("iron-core") == before
+
+    game.puzzle.states["north-polarity"] = 1
+    game._step_custom_movable_objects(0.05)
+    assert game.movable_objects.x("iron-core") > before
+
+
 def test_custom_movable_objects_are_absent_when_level_has_none() -> None:
     game = Game(custom_level=to_campaign_level(sample_level()))
     assert game.movable_objects is None

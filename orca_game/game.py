@@ -1003,13 +1003,13 @@ class Game:
         )
         locked = frozenset(
             object_id for object_id, spec in self.movable_objects.specs.items()
-            if any(self.puzzle.states.get(device_id) != expected
+            if any(not _same_typed_state(self.puzzle.states.get(device_id), expected)
                    for device_id, expected in spec.requires)
         )
         self.movable_object_stops = self.movable_objects.step(
             dt, actors, self.puzzle.states, solids=solids, locked=locked,
             field_active=lambda field: all(
-                self.puzzle.states.get(device_id) == expected
+                _same_typed_state(self.puzzle.states.get(device_id), expected)
                 for device_id, expected in field.requires
             ),
             ecosystem_fields=self.ecosystem_fields,
@@ -1050,7 +1050,8 @@ class Game:
         for object_set in object_sets:
             locked = frozenset(
                 object_id for object_id, spec in object_set.specs.items()
-                if any(states.get(device_id) != expected for device_id, expected in spec.requires)
+                if any(not _same_typed_state(states.get(device_id), expected)
+                       for device_id, expected in spec.requires)
             )
             stops = object_set.resolve_player_collisions(
                 actors, previous_positions, solids=solids, locked=locked,
