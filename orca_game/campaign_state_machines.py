@@ -106,8 +106,11 @@ class DeviceStateMachines:
                 try:
                     index = values.index(current)
                 except ValueError:
-                    index = 0
-                next_state = values[(index + 1) % len(values)]
+                    # An unknown restored value recovers to the authored start,
+                    # rather than skipping it and advancing to the second state.
+                    next_state = values[0]
+                else:
+                    next_state = values[(index + 1) % len(values)]
                 states[device_id] = next_state
                 _apply_effects(machine.get("effects", ()), states)
                 target = machine.get("target_state")
