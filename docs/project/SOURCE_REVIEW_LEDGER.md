@@ -29,7 +29,7 @@ Resume rule: take the first `pending` or `partial` row in table order, review it
 
 | Module | Lines | Status | Notes |
 |---|---|---|---|
-| `orca_game/game.py` | 2189 | partial | 2026-12-21: frame loop, init, damage, score, respawn, exit, shooting, sonar, calls, campaign puzzle factory and class-keyed update adapters reviewed; `transition_environment` atomic geometry validation and strict custom current/gravity state gates reviewed; other custom environment helpers, shade, interact, geometry sync, ecosystem snapshot pending |
+| `orca_game/game.py` | 2189 | partial | 2026-12-21: frame loop, init, damage, score, respawn, exit, shooting, sonar, calls, campaign puzzle factory and class-keyed update adapters reviewed; `transition_environment` atomic geometry validation and strict custom current/gravity state gates reviewed; other custom environment helpers, boss start, interact, geometry sync, remaining ecosystem snapshot details pending; custom shade trace resume reviewed |
 | `orca_game/app.py` | 543 | partial | 2026-12-21: entry, save rules, loop reviewed; menu event routing pending |
 | `orca_game/hud.py` | 93 | reviewed | 2026-12-21 |
 | `orca_game/world_map.py` | 287 | partial | 2026-12-21: unlock and hit-test logic reviewed; drawing pending |
@@ -84,7 +84,7 @@ Resume rule: take the first `pending` or `partial` row in table order, review it
 | Module | Lines | Status | Notes |
 |---|---|---|---|
 | `orca_game/save_data.py` | 587 | pending | |
-| `orca_game/resume_data.py` | 1082 | pending | |
+| `orca_game/resume_data.py` | 1102 | partial | 2026-12-21: custom resume snapshots persist and validate per-player shade traces against the saved allowlist; restore binds that allowlist to the active level before resuming playback; other resume paths remain pending |
 | `orca_game/save_transfer.py` | 76 | pending | |
 | `orca_game/import_transaction.py` | 68 | pending | |
 | `orca_game/javascript_live_import.py` | 1534 | pending | |
