@@ -35,7 +35,7 @@ Resume rule: take the first `pending` or `partial` row in table order, review it
 | `orca_game/world_map.py` | 287 | partial | 2026-12-21: unlock and hit-test logic reviewed; drawing pending |
 | `orca_game/level_introductions.py` | 29 | reviewed | 2026-12-21 |
 | `orca_game/sonar_radar.py` | 69 | reviewed | 2026-12-21 |
-| `orca_game/puzzle.py` | 1555 | partial | 2026-12-21: Levels 1-4 contracts reviewed; Level 4 delegates optics to the shared bounded tracer; Level 2 geometry and bounded predator/prey event-ledger handoff reviewed; remaining puzzle/runtime wiring pending |
+| `orca_game/puzzle.py` | 1555 | partial | 2026-12-21: Levels 1-4 contracts reviewed; Level 4 delegates optics to the shared bounded tracer and enforces strict typed required/device states; Level 2 geometry and bounded predator/prey event-ledger handoff reviewed; remaining puzzle/runtime wiring pending |
 | `orca_game/light_beams.py` | 395 | reviewed | 2026-12-21: ray stepping, mirror/prism interaction, receiver activation, obstacle handling, work bounds and strict typed prerequisite matching reviewed with regression coverage |
 | `orca_game/environment.py` | 773 | reviewed | 2026-12-21: Trench lighting validates typed per-level profiles; empty profiles disable trench darkness |
 | `orca_game/ecosystem_fields.py` | 273 | reviewed | 2026-12-21 |

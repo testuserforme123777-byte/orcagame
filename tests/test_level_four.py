@@ -38,6 +38,43 @@ def _beam(puzzle: LevelFourPuzzle, source_id: str) -> dict[str, object]:
     return next(segment for segment in puzzle.beam_segments if segment["source"] == source_id)
 
 
+def test_level_four_required_states_preserve_boolean_and_integer_types():
+    from orca_game.puzzle import SUNKEN_RUINS_REQUIRED
+
+    puzzle = LevelFourPuzzle()
+    for device_id, expected in SUNKEN_RUINS_REQUIRED:
+        puzzle.states[device_id] = expected
+
+    assert puzzle.completed is True
+    assert puzzle.progress == (9, 9)
+
+    puzzle.states["forecourt-magnet"] = True
+    assert puzzle.completed is False
+    assert puzzle.progress == (8, 9)
+
+    puzzle.states["forecourt-magnet"] = 1
+    puzzle.states["forecourt-mirror"] = True
+    assert puzzle.completed is False
+    assert puzzle.progress == (8, 9)
+
+
+def test_level_four_numeric_device_states_do_not_alias_boolean_states():
+    puzzle = LevelFourPuzzle()
+    puzzle.states["forecourt-magnet"] = True
+
+    # A bool is not one of the coil's integer polarity states.
+    device = next(device for device in puzzle.devices if device.id == "forecourt-magnet")
+    player = Player(x=device.x - 33, y=device.y - 21)
+    assert puzzle.nearest(player) is None
+
+    # An integer 1 is not an active boolean cradle.
+    puzzle.states["forecourt-magnet"] = 1
+    puzzle.states["forecourt-magnetic-cradle"] = 1
+    _interact_at(puzzle, "forecourt-mirror")
+    assert puzzle.states["forecourt-mirror"] == 0
+    assert "seat the iron relic" in puzzle.last_hint
+
+
 def test_sunken_ruins_level_four_matches_authored_static_layout():
     level = create_campaign_level(4)
 
