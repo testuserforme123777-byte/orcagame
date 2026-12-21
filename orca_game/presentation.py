@@ -80,6 +80,7 @@ class Presentation:
         self.cheat_unlocked = False
         self.orcalord_notice_pending = False
         self.journal_species: set[str] = set()
+        self.journal_return_mode = "title"
         self.journal_realm_index = 0
         self.journal_scroll = 0
         self.records: dict[str, dict[str, int | float | None]] = {}
@@ -457,7 +458,7 @@ class Presentation:
                     self.mode = "title"
             elif self.mode == "journal":
                 if key == pygame.K_ESCAPE:
-                    self.mode = "atlas"
+                    self.mode = self.journal_return_mode
                 elif key in (pygame.K_LEFT, pygame.K_a):
                     self.journal_realm_index = (self.journal_realm_index - 1) % len(REALM_REWARDS)
                     self.journal_scroll = 0
@@ -489,6 +490,7 @@ class Presentation:
                 elif key == pygame.K_ESCAPE:
                     self.mode = "title"
                 elif key == pygame.K_j:
+                    self.journal_return_mode = "atlas"
                     self.journal_realm_index = 0
                     self.journal_scroll = 0
                     self.mode = "journal"
@@ -754,6 +756,7 @@ class Presentation:
                 return None
             if y > (WINDOW_WIDTH, WINDOW_HEIGHT)[1] - 58:
                 if x < (WINDOW_WIDTH, WINDOW_HEIGHT)[0] // 3:
+                    self.journal_return_mode = "atlas"
                     self.journal_realm_index = 0
                     self.journal_scroll = 0
                     self.mode = "journal"
@@ -1160,6 +1163,7 @@ class Presentation:
         elif action == "resume":
             pygame.event.post(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_r, "mod": 0, "unicode": "r"}))
         elif action == "journal":
+            self.journal_return_mode = "title"
             self.journal_realm_index = 0
             self.journal_scroll = 0
             self.mode = "journal"
