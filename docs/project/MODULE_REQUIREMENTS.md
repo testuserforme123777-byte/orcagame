@@ -156,7 +156,7 @@ Requirements recorded from reading `orca_game/` against its tests. Each section 
 ### `campaign_state_machines.py`
 - `DeviceStateMachines` turns plain data into two device behaviours so levels do not need branches: **ordered** (`steps` of `{device_id|id, state, requires, hint, blocked_hint, effects}`; progress is derived from the current device states, so existing checkpoints stay sufficient; a wrong device returns the wrong-order hint and, with `reset_on_wrong`, resets all steps to `reset_state` and applies `recovery_effects`; `requires` is checked at step 0 and per step) and **cycle** (`device_id`, `states`, `target_state`, `requires`, `effects`; each interaction advances to the next value, wrapping, and an unknown current value restarts the cycle, see gap). `interact` returns `(handled, hint)`; unmatched devices return `(False, "")`.
 - Requirement checks treat a requirement without a valid string ID as unmet and any missing device state as unequal.
-- Open gap: in the cycle mode a current value that is not in `states` uses index 0 and so advances to `states[1]`; confirm this recovery rule is intended (versus restarting at `states[0]`) and test it.
+- **Resolved in `fix/cycle-unknown-state-reset`.** When a cycle device contains an unknown state, the next interaction now recovers to the first authored cycle value. Valid states still advance normally and wrap at the end. Regression coverage verifies unknown-state recovery.
 - Effects only write to device IDs that already exist in `states`; an effect naming an unknown device is silently ignored, which hides authoring typos. The custom-level validator should reject such IDs.
 
 ### `puzzle.py` (partial: Levels 1–4)
