@@ -59,7 +59,7 @@ Resume rule: take the first `pending` or `partial` row in table order, review it
 | `orca_game/level_sixteen.py` | 799 | partial | 2026-12-21: pressure emitter and Game enemy-knockback adapter reviewed; remaining runtime pending |
 | `orca_game/level_seventeen.py` | 324 | partial | 2026-12-21: pressure emitter and Game enemy-knockback adapter reviewed; remaining runtime pending |
 | `orca_game/level_eighteen.py` | 405 | pending | |
-| `orca_game/level_nineteen.py` | 542 | partial | 2026-12-21: Norn shade recording rejects absent/non-finite samples and guards final-frame flush; the remaining Level 19 puzzle/light/sonar review is pending | |
+| `orca_game/level_nineteen.py` | 542 | partial | 2026-12-21: Norn shade recording rejects absent/non-finite samples and guards final-frame flush; the remaining Level 19 puzzle/light/sonar review is pending |
 | `orca_game/level_twenty.py` | 206 | pending | |
 | `orca_game/level_twenty_one.py` | 318 | pending | |
 
