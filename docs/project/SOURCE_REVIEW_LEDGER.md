@@ -29,7 +29,7 @@ Resume rule: take the first `pending` or `partial` row in table order, review it
 
 | Module | Lines | Status | Notes |
 |---|---|---|---|
-| `orca_game/game.py` | 2189 | partial | 2026-12-21: frame loop, init, damage, score, respawn, exit, shooting, sonar, calls, campaign puzzle factory and class-keyed update adapters reviewed; `transition_environment` atomic geometry validation and strict custom current/gravity state gates reviewed; other custom environment helpers, shade, interact, geometry sync, ecosystem snapshot pending |
+| `orca_game/game.py` | 2189 | partial | 2026-12-21: frame loop, init, damage, score, respawn, exit, shooting, sonar, calls, campaign puzzle factory and class-keyed update adapters reviewed; `transition_environment` atomic geometry validation and strict custom current/gravity state gates reviewed; other custom environment helpers, shade playback, interact, geometry sync, ecosystem snapshot pending; Norn shade finite-sample input guards reviewed |
 | `orca_game/app.py` | 543 | partial | 2026-12-21: entry, save rules, loop reviewed; menu event routing pending |
 | `orca_game/hud.py` | 93 | reviewed | 2026-12-21 |
 | `orca_game/world_map.py` | 287 | partial | 2026-12-21: unlock and hit-test logic reviewed; drawing pending |
@@ -59,7 +59,7 @@ Resume rule: take the first `pending` or `partial` row in table order, review it
 | `orca_game/level_sixteen.py` | 799 | partial | 2026-12-21: pressure emitter and Game enemy-knockback adapter reviewed; remaining runtime pending |
 | `orca_game/level_seventeen.py` | 324 | partial | 2026-12-21: pressure emitter and Game enemy-knockback adapter reviewed; remaining runtime pending |
 | `orca_game/level_eighteen.py` | 405 | pending | |
-| `orca_game/level_nineteen.py` | 532 | pending | |
+| `orca_game/level_nineteen.py` | 542 | partial | 2026-12-21: Norn shade recording rejects absent/non-finite samples and guards final-frame flush; the remaining Level 19 puzzle/light/sonar review is pending |
 | `orca_game/level_twenty.py` | 206 | pending | |
 | `orca_game/level_twenty_one.py` | 318 | pending | |
 
