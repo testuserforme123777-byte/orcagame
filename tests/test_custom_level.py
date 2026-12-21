@@ -1813,6 +1813,62 @@ def test_imported_archive_field_obeys_campaign_activation_gate() -> None:
     assert game.movable_objects.x("archive-iron-relic") > before
 
 
+def test_custom_movable_object_lock_requires_exact_puzzle_state_type() -> None:
+    document = sample_level()
+    document["puzzle_devices"] = [{
+        "id": "object-gate", "label": "Object gate", "x": 400, "y": 250,
+        "initial_state": True,
+    }]
+    document["movable_objects"] = [{
+        "id": "iron-relic", "x": 420.0, "y": 360.0, "w": 64.0, "h": 52.0,
+        "bounds": [300.0, 620.0, 300.0, 430.0],
+        "stops": [[420.0, 360.0], [560.0, 360.0]],
+        "requires": [{"id": "object-gate", "state": 1}],
+    }]
+    game = Game(custom_level=to_campaign_level(document))
+    game.player.x, game.player.y = 400.0, 340.0
+    game.player.vx, game.player.vy = 100.0, 0.0
+
+    # True must not unlock an object whose authored requirement is integer 1.
+    game._step_custom_movable_objects(0.05)
+    assert game.movable_objects.x("iron-relic") == 420.0
+
+    game.puzzle.states["object-gate"] = 1
+    game._step_custom_movable_objects(0.05)
+    assert game.movable_objects.x("iron-relic") > 420.0
+
+
+def test_custom_magnetic_field_requirements_use_exact_puzzle_state_types() -> None:
+    document = sample_level()
+    document["puzzle_devices"] = [
+        {"id": "north-polarity", "label": "North polarity", "x": 300, "y": 200,
+         "initial_state": 1},
+        {"id": "field-gate", "label": "Field gate", "x": 350, "y": 250,
+         "initial_state": True},
+    ]
+    document["movable_objects"] = [{
+        "id": "iron-core", "x": 200.0, "y": 200.0, "w": 40.0, "h": 40.0,
+        "bounds": [100.0, 500.0, 100.0, 400.0],
+        "stops": [[200.0, 200.0], [300.0, 200.0]],
+    }]
+    document["movable_fields"] = [{
+        "id": "north-magnet", "controller_id": "north-polarity",
+        "x": 400.0, "y": 200.0, "radius": 400.0, "strength": 120.0,
+        "object_ids": ["iron-core"],
+        "requires": [{"id": "field-gate", "state": 1}],
+    }]
+    game = Game(custom_level=to_campaign_level(document), custom_objective={"type": "reach_exit"})
+    before = game.movable_objects.x("iron-core")
+
+    # True must not open an integer-valued field requirement of 1.
+    game._step_custom_movable_objects(0.05)
+    assert game.movable_objects.x("iron-core") == before
+
+    game.puzzle.states["field-gate"] = 1
+    game._step_custom_movable_objects(0.05)
+    assert game.movable_objects.x("iron-core") > before
+
+
 def test_magnetic_field_activation_dependencies_are_validated() -> None:
     data = sample_level()
     data["puzzle_devices"] = [{
