@@ -235,7 +235,10 @@ class NornsShadeSystem:
         return {"version": 1, "frames": [dict(frame) for frame in self.frames]}
 
     @classmethod
-    def validate_resume_state(cls, value: object) -> bool:
+    def validate_resume_state(
+        cls, value: object,
+        allowed_device_ids: tuple[str, ...] | frozenset[str] | None = None,
+    ) -> bool:
         if not isinstance(value, dict) or set(value) != {"version", "frames"}:
             return False
         if type(value.get("version")) is not int or value["version"] != 1:
@@ -245,7 +248,9 @@ class NornsShadeSystem:
             return False
         previous_time = -1.0
         interactions = 0
-        allowed = set(SHADE_ALLOWED_INTERACTIONS)
+        allowed = set(
+            SHADE_ALLOWED_INTERACTIONS if allowed_device_ids is None else allowed_device_ids
+        )
         for frame in frames:
             if not isinstance(frame, dict) or set(frame) != {
                 "t", "x", "y", "w", "h", "interactDeviceId"
@@ -269,7 +274,7 @@ class NornsShadeSystem:
         return interactions <= SHADE_MAX_INTERACTIONS
 
     def restore_resume_state(self, value: object) -> None:
-        if not self.validate_resume_state(value):
+        if not self.validate_resume_state(value, self.allowed_device_ids):
             raise ValueError("Invalid Norn's Shade trace.")
         self.clear()
         self.frames = [dict(frame) for frame in value["frames"]]

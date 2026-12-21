@@ -622,6 +622,15 @@ def snapshot_custom_game(game: Any, level_id: str) -> dict[str, Any]:
             puzzle_state[key] = _safe(value)
         except (TypeError, ValueError):
             continue
+    shade_state = {}
+    if game.shades:
+        allowed_device_ids = game.shades[0].allowed_device_ids
+        if any(shade.allowed_device_ids != allowed_device_ids for shade in game.shades[1:]):
+            raise ValueError("Custom shade slots must share one authored interaction allowlist.")
+        shade_state = {
+            "shade_allowed_device_ids": sorted(allowed_device_ids),
+            "shade_traces": [shade.resume_state() for shade in game.shades],
+        }
     return _safe({
         "kind": "custom-level",
         "version": CUSTOM_RESUME_VERSION,
@@ -638,6 +647,7 @@ def snapshot_custom_game(game: Any, level_id: str) -> dict[str, Any]:
         "checkpoint": list(game.checkpoint) if game.checkpoint else None,
         "projectiles": [_safe(asdict(item)) for item in game.projectiles],
         "puzzle_state": puzzle_state,
+        **shade_state,
         "water_volumes": [{
             "id": str(volume["id"]),
             "surface_y": float(volume.get("surface_y", float(volume["y"]) + float(volume["h"]))),
@@ -703,6 +713,25 @@ def validate_custom_resume(data: Any, level_id: str) -> tuple[bool, str]:
         data.get("ecosystem_state"), dict
     ):
         return False, "Invalid custom puzzle or ecosystem state."
+    shade_fields = {"shade_allowed_device_ids", "shade_traces"}
+    if shade_fields.intersection(data) and not shade_fields.issubset(data):
+        return False, "Custom shade resume state is incomplete."
+    if shade_fields.issubset(data):
+        allowed_ids = data["shade_allowed_device_ids"]
+        traces = data["shade_traces"]
+        expected_count = 2 if data.get("coop") is True else 1
+        if (not isinstance(allowed_ids, list) or len(allowed_ids) > 1024
+                or any(not isinstance(item, str) or not item.strip() or len(item) > 128
+                       for item in allowed_ids)
+                or len(set(allowed_ids)) != len(allowed_ids)
+                or not isinstance(traces, list) or len(traces) != expected_count):
+            return False, "Invalid custom shade resume configuration."
+        from .level_nineteen import NornsShadeSystem
+        for trace in traces:
+            if trace is not None and not NornsShadeSystem.validate_resume_state(
+                trace, tuple(allowed_ids),
+            ):
+                return False, "Invalid custom shade trace."
     if "water_volumes" in data:
         volumes = data["water_volumes"]
         if not isinstance(volumes, list) or len(volumes) > 64:
@@ -787,6 +816,18 @@ def restore_custom_game(game: Any, data: dict[str, Any], level_id: str) -> None:
         difficulty=game.difficulty, coop=game.partner is not None,
     )
     probe.restore_custom_ecosystem_state(data["ecosystem_state"])
+    if "shade_traces" in data:
+        saved_allowlist = frozenset(data["shade_allowed_device_ids"])
+        for runtime in (probe, game):
+            if len(runtime.shades) != len(data["shade_traces"]):
+                raise ValueError("Custom shade slots do not match this level and co-op mode.")
+            for shade, trace in zip(runtime.shades, data["shade_traces"]):
+                if shade.allowed_device_ids != saved_allowlist:
+                    raise ValueError("Custom shade interaction allowlist does not match this level.")
+                if trace is not None and not shade.validate_resume_state(
+                    trace, shade.allowed_device_ids,
+                ):
+                    raise ValueError("Custom shade trace does not match its authored interaction allowlist.")
     saved_water_volumes = data.get("water_volumes")
     if saved_water_volumes is not None:
         current_volumes = {str(item["id"]): item for item in game.custom_water_volumes}
@@ -882,6 +923,14 @@ def restore_custom_game(game: Any, data: dict[str, Any], level_id: str) -> None:
     reset_occupancy = getattr(game.puzzle, "reset_transient_occupancy", None)
     if callable(reset_occupancy):
         reset_occupancy()
+    if "shade_traces" in data:
+        for shade, trace in zip(game.shades, data["shade_traces"]):
+            if trace is not None:
+                shade.restore_resume_state(trace)
+                shade.start_playback()
+        game.puzzle.update_shade_occupancy([
+            shade.actor for shade in game.shades if shade.actor is not None
+        ])
     game._sync_puzzle_geometry()
     game.camera.follow(game.player, game.partner)
 
