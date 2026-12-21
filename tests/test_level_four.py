@@ -87,6 +87,20 @@ def test_forecourt_mirror_is_locked_until_the_relic_is_seated():
     assert "seat the iron relic" in puzzle.last_hint
 
 
+def test_forecourt_coil_is_one_way_activation_as_authored():
+    puzzle = LevelFourPuzzle()
+    magnet = next(device for device in puzzle.devices if device.id == "forecourt-magnet")
+
+    assert puzzle.states["forecourt-magnet"] == 0
+    assert puzzle._interactive(magnet) is True
+
+    _interact_at(puzzle, "forecourt-magnet")
+
+    assert puzzle.states["forecourt-magnet"] == 1
+    assert puzzle._interactive(magnet) is False
+    assert puzzle.objects.fields[0].controller_id == "forecourt-magnet"
+
+
 def test_three_guardian_mirror_paths_activate_all_required_receivers():
     puzzle = LevelFourPuzzle()
 
