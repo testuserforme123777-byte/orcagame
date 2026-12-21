@@ -342,15 +342,19 @@ def test_all_21_source_layouts_are_present_in_the_python_campaign() -> None:
                 f"campaign level {number} decoration {expected!r} is missing"
             )
 
-        spawns = {
-            (item.x, item.y, item.platform_index)
-            for item in runtime.enemy_spawn_points
-        }
-        for item in source["enemy_spawn_points"]:
-            expected = (item["x"], item["y"], item["platform"])
-            assert expected in spawns, (
-                f"campaign level {number} enemy spawn {expected!r} is missing"
-            )
+        source_spawns = source["enemy_spawn_points"]
+        runtime_spawns = runtime.enemy_spawn_points
+        # The swim-through migration removes one-way traversal ledges. Spawn
+        # points that referenced those ledges are moved onto retained bottom
+        # terrain, so x and platform_index intentionally differ from source.
+        # Their authored order and vertical positions remain unchanged; the
+        # campaign contract separately verifies every remapped support index.
+        assert len(runtime_spawns) == len(source_spawns), (
+            f"campaign level {number} enemy spawn count drifted"
+        )
+        assert tuple(item.y for item in runtime_spawns) == tuple(
+            item["y"] for item in source_spawns
+        ), f"campaign level {number} enemy spawn order/height drifted"
 
 
 def test_authored_campaign_school_anchors_and_routes_match_python() -> None:
