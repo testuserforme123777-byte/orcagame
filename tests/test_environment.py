@@ -9,12 +9,14 @@ from orca_game.environment import (
     TrenchLightingSystem,
     BreathPocket,
     BreathSystem,
+    DirectionalPressureField,
     LightPropagationSystem,
     PressureDepthSystem,
     PressureDome,
     PressureEmitter,
     PressureRelay,
     PressureNetwork,
+    apply_pressure_fields,
 )
 from orca_game.models import Player
 from orca_game.game import Game
@@ -153,6 +155,40 @@ def test_pressure_system_uses_authored_safe_dome_and_recovers_exposure():
     # Source default recovery is 32 exposure units per second.
     assert protected["exposure"] == 16
     assert protected["recovering"] is True
+
+
+def test_pressure_dome_gate_requires_exact_puzzle_state_type():
+    system = PressureDepthSystem(
+        (0, 0, 1000, 500),
+        (PressureDome("integer-valve-dome", 20, 20, 180, 160, "valve", 1),),
+    )
+    diver = Player(x=40, y=40)
+
+    # A boolean True must not power a dome authored for integer state 1.
+    unpowered = system.update(diver, 0.1, {"valve": True})
+    assert unpowered["protected"] is False
+    assert unpowered["dome_id"] is None
+
+    powered = system.update(diver, 0.1, {"valve": 1})
+    assert powered["protected"] is True
+    assert powered["dome_id"] == "integer-valve-dome"
+
+
+def test_directional_pressure_field_gate_requires_exact_puzzle_state_type():
+    field = DirectionalPressureField(
+        "integer-gated-field", 0, 0, 180, 140, 100, -40,
+        1.0, "valve", 1,
+    )
+    diver = Player(x=20, y=20)
+
+    # A boolean True must not activate a field authored for integer state 1.
+    apply_pressure_fields((field,), {"valve": True}, (diver,), 0.05)
+    assert diver.vx == 0.0
+    assert diver.vy == 0.0
+
+    apply_pressure_fields((field,), {"valve": 1}, (diver,), 0.05)
+    assert diver.vx == pytest.approx(5.0)
+    assert diver.vy == pytest.approx(-2.0)
 
 
 def test_bioluminescence_builds_bounded_emitters_from_authored_decorations():
