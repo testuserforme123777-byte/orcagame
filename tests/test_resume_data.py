@@ -1,6 +1,6 @@
             "x": 160.0, "y": 418.0, "initial_state": False,
         },))
-        objective["shade"] = {"interactions": ["custom-shade-switch"]}
+        objective["shade"] = {"interactions": [shade_device_id]}
     return Game(custom_level=world, custom_objective=objective, coop=coop)
 
 
@@ -53,6 +53,20 @@ def test_custom_shade_traces_round_trip_and_resume_as_playback(tmp_path):
         # into the same authored allowlist and revalidated against live geometry.
         restored.shades[0].update(0.05, restored.puzzle.interact_from_shade)
         assert restored.puzzle.states["custom-shade-switch"] is True
+
+        # A trace cannot be replayed into a custom level that uses another
+        # allowlist, even when the caller supplies the same document identity.
+        mismatched = _custom_resume_game(
+            coop=coop, shade=True, shade_device_id="different-switch",
+        )
+        original_x = mismatched.player.x
+        try:
+            restore_custom_game(mismatched, loaded, level_id)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("custom shade trace was restored into a different allowlist")
+        assert mismatched.player.x == original_x
 
 
 def test_custom_ecosystem_resume_round_trips_and_isolated_store(tmp_path):
