@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from orca_game.game import Game
@@ -134,6 +136,27 @@ def test_norns_shade_trace_is_bounded_and_interaction_allowlisted():
     assert not shade.is_playing
     assert shade.actor is not None
     assert called and called[0][0] == "shade-memory-sigil"
+
+
+def test_norns_shade_rejects_missing_or_non_finite_recording_samples():
+    shade = NornsShadeSystem()
+    player = at(1120, 245)
+
+    assert shade.start_recording(None) is False
+    assert shade.start_recording(player)
+    assert shade.record(0.05, None) is False
+    assert shade.record(True, player) is False
+
+    # Preserve the last valid samples when a player's coordinates become invalid.
+    assert shade.record(0.05, player)
+    assert shade.record(0.025, player)
+    player.x = float("nan")
+    assert shade.record(0.025, player) is False
+    assert shade.stop_recording()
+    assert shade.has_trace
+    assert all(math.isfinite(frame["x"]) and math.isfinite(frame["y"])
+               for frame in shade.frames)
+    assert shade.validate_resume_state(shade.resume_state())
 
 
 def test_optional_norn_cache_requires_shade_occupancy_and_live_switch():
